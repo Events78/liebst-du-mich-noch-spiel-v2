@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Liebst du mich noch? Das Spiel · Version 2</title><meta name="theme-color" content="#fbf6ee">
+<style>
+__FONTS__
+__CSS__
+</style>
+</head>
+<body>
+<div class="top"><img src="__LOGO__" alt=""><div class="tt" id="tt">Liebst du mich noch?</div><button id="themeBtn" class="noprint" title="Hell oder dunkel" aria-label="Hell oder dunkel"><svg width="16" height="16" viewBox="0 0 24 24" style="display:block"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></button><button id="sosBtn" class="noprint sos">Es kracht</button><button id="homeBtn" class="noprint">Start</button></div>
+<main id="app"></main>
+<div id="ov"></div>
+<script>
+const LOGO="__LOGO__";
+const D=__DATA__;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TYP={F:"Frage",U:"Übung",G:"Gemeinsam",T:"Tiefgang"};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const uid=()=>Math.random().toString(36).slice(2,10);
+// --- Speicher ---
+let S={names:{A:"",B:""},custom:[],packsOff:{eltern:true},userPacks:[],woche:null,vereinbarungen:[],schleife:null,stats:{},checks:[],bingo:null,saison:null};
+try{const r=localStorage.getItem("bu_spiel_v2")||localStorage.getItem("bu_spiel_v1");if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
+function save(){try{localStorage.setItem("bu_spiel_v2",JSON.stringify(S))}catch(e){}}
+function applyTheme(){document.documentElement.dataset.theme=S.theme||((window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches)?"dark":"light")}applyTheme();
+const N=p=>esc(S.names[p]||(p==="A"?"Person A":"Person B"));
+// --- Decks ---
+const DECKS={};
+D.persp.forEach((p,i)=>DECKS[p.key]={name:p.name,color:p.color,kind:"persp",n:i+1});
+Object.assign(DECKS,{muster:{name:"Muster",color:"#1d2b4f",kind:"muster"},szenen:{name:"Fremde Paare",color:"#7a4f9a",kind:"szene"},kamera:{name:"Kamera oder Kopf",color:"#3c8d7e",kind:"kamera"},uebersetzer:{name:"Der Übersetzer",color:"#c8553d",kind:"ueb"},woche:{name:"Wochenkarten",color:"#b88a2b",kind:"woche"},
+ gute:{name:"Gute Nachrichten",color:"#e09a2d",kind:"simple",typ:"Gute Nachricht",funken:1},
+ neuland:{name:"Neuland",color:"#16a085",kind:"simple",typ:"Neuland",funken:1},
+ beruehrung:{name:"Berührung",color:"#d9677f",kind:"simple",typ:"Berührung",funken:1,foot:"Nur wenn beide Ja sagen"},
+ kennen:{name:"Kennst du mich?",color:"#4a6fa5",kind:"simple",typ:"Ratefrage",funken:1},
+ geschichte:{name:"Unsere Geschichte",color:"#a0704a",kind:"simple",typ:"Geschichte",funken:1},
+ humor:{name:"Mit Augenzwinkern",color:"#f07f3c",kind:"simple",typ:"Augenzwinkern",funken:1,foot:"Gelacht wird über die Schleife, nie über das Gegenüber"},
+ ereignis:{name:"Ereignisse",color:"#2b2d42",kind:"simple",typ:"Ereignis"}});
+const FUNKEN=["gute","neuland","beruehrung","kennen","geschichte","humor"];
+const BUILTIN_PACKS=[{id:"basis",name:"Grundspiel",desc:"Alle Karten aus dem Buch: sechs Perspektiven, Muster, Szenen, Kamera oder Kopf, Übersetzer, Wochenkarten.",fixed:true},{id:"eltern",name:"Erweiterung: Eltern und Alltag",desc:"Zwölf Karten für Paare mit Kindern, verteilt auf die sechs Perspektiven."}];
+function allPacks(){return BUILTIN_PACKS.concat([{id:"eigene",name:"Eigene Karten",desc:"Karten, die ihr selbst geschrieben habt."}],S.userPacks)}
+const packOn=id=>!S.packsOff[id];
+function deck(key){
+  let out=[];
+  if(packOn("basis")){
+    const p=D.persp.find(x=>x.key===key);
+    if(p)out=p.cards.map(c=>({...c,deck:key}));
+    else out=(D[key]||[]).map(c=>({...c,deck:key}));
+  }
+  if(packOn("eltern"))out=out.concat(D.eltern.filter(c=>c.deck===key).map(c=>({...c,pack:"eltern"})));
+  out=out.concat(S.custom.filter(c=>c.deck===key&&packOn(c.pack||"eigene")).map(c=>({...c,own:true})));
+  return out;
+}
+const bags={};
+function draw(key,filter){
+  let cards=deck(key);if(filter)cards=cards.filter(filter);
+  if(!cards.length)return null;
+  const id=c=>JSON.stringify([c.t,c.txt,c.satz,c.vor,c.name,c.szene]);
+  const k=key+(filter?"*":"");
+  if(!bags[k]||!bags[k].length)bags[k]=shuffle(cards.map(id));
+  const want=bags[k].pop();
+  return cards.find(c=>id(c)===want)||cards[0];
+}
+// --- Kartenrendering ---
+function cardHTML(c,opts={}){
+  const d=DECKS[c.deck]||{name:"",color:"#1d2b4f"};
+  const col=d.color;let head=d.name,typ="",body="",foot="";
+  if(d.kind==="persp"){typ=TYP[c.t];body=`<p>${c.txt}</p>`;if(c.t==="T")foot="Darf immer übersprungen werden"}
+  else if(d.kind==="muster"){typ="Musterkarte";foot="Jeder ordnet nur sich selbst ein";body=`<h3>${esc(c.name)}</h3><p class="m"><i>So zeigt es sich</i>${esc(c.zeigt)}</p><p class="m"><i>Darunter kann liegen</i>${esc(c.unter)}</p><p class="m"><i>Erster Ausstieg</i>${esc(c.aus)}</p>`}
+  else if(d.kind==="szene"){typ="Szene";body=`<h3>${esc(c.name)}</h3><p>${esc(c.szene)}</p>`}
+  else if(d.kind==="kamera"){typ="Wahrnehmung";body=`<p class="q">„${esc(c.satz)}“</p>`}
+  else if(d.kind==="ueb"){typ="Vorwurf übersetzen";body=`<p class="q">„${esc(c.vor)}“</p>`}
+  else if(d.kind==="woche"){typ="Wochenkarte";body=`<h3>${esc(c.name)}</h3><p>${esc(c.txt)}</p>`}
+  else if(d.kind==="simple"){typ=esc(c.typ||d.typ);body=(c.name?`<h3>${esc(c.name)}</h3>`:"")+`<p>${esc(c.txt)}</p>`;foot=d.foot||""}
+  const tag=c.own?`<span class="own">eigene</span>`:c.pack==="eltern"?`<span class="own">Eltern</span>`:"";
+  const front=`<div class="face front"><div class="ch"><span>${esc(head)}</span><span>${d.n||""}</span></div><div class="typ">${typ} ${tag}</div><div class="ct">${body}</div><div class="cfoot"><span>${foot}</span><span>Beziehungs<b>Update</b></span></div></div>`;
+  if(opts.static)return `<div class="cardwrap"><div class="card static" style="--c:${col}">${front}</div></div>`;
+  return `<div class="cardwrap"><div class="card" id="theCard" style="--c:${col}"><div class="face back"><img src="${LOGO}" alt=""><div class="bn">${esc(head)}</div></div>${front}</div></div>`;
+}
+function flipSoon(){setTimeout(()=>{const c=$("#theCard");if(c)c.classList.add("flip")},60)}
+// own card text from users: escape when created (txt stored escaped already for persp)
+// --- Modal ---
+function modal(html){$("#ov").innerHTML=`<div class="ov"><div class="modal">${html}</div></div>`}
+function closeModal(){$("#ov").innerHTML="";clearInterval(window._mt)}
+// --- Timer ---
+function timerHTML(id,min){return `<div class="timer" id="${id}">${String(min).padStart(2,"0")}:00</div><div class="row" style="justify-content:center"><button class="btn s l" onclick="startTimer('${id}',${min})">Start</button><button class="btn s l" onclick="stopTimer()">Anhalten</button></div>`}
+let _tt=null;
+function startTimer(id,min){stopTimer();let end=Date.now()+min*60000;_tt=setInterval(()=>{const el=document.getElementById(id);const r=Math.max(0,end-Date.now());const m=Math.floor(r/60000),s=Math.floor(r/1000)%60;if(!el){stopTimer();return}el.textContent=String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");if(r<=0){stopTimer();el.textContent="Zeit!";try{navigator.vibrate&&navigator.vibrate(300)}catch(e){}}},250)}
+function stopTimer(){clearInterval(_tt)}
+// --- Navigation ---
+let view="home";
+function go(v,arg){stopTimer();closeModal();if(["gespraech","reparatur"].includes(v)&&!window._safeOK){safeGate(()=>go(v,arg));return}view=v;window.scrollTo(0,0);try{speechSynthesis.cancel()}catch(e){}(VIEWS[v]||VIEWS.home)(arg)}
+function safeGate(next){window._safeNext=next;modal(`<div class="lbl">Kurz vorab</div><h2>Fühlt ihr euch beide sicher genug, offen zu sprechen?</h2><p>Sicher heißt: Niemand hat Angst vor Abwertung, Drohungen oder Gewalt, wenn er ehrlich ist.</p><div class="row" style="margin-top:16px"><button class="btn c" onclick="window._safeOK=true;closeModal();window._safeNext()">Ja, wir beide</button><button class="btn l" onclick="unsafe()">Nicht sicher</button></div>`)}
+function unsafe(){modal(`<h2>Gut, dass ihr ehrlich seid</h2><p>Für schwierige Gespräche braucht es Sicherheit. Ohne sie richtet ein Spiel mehr Schaden an, als es nützt.</p><div class="safe"><b>Wenn jemand Angst hat oder bedroht wird:</b> Notruf 110. Hilfetelefon Gewalt gegen Frauen 116 016. Hilfetelefon Gewalt an Männern 0800 1239900. Telefonseelsorge 0800 111 0 111. Alle kostenlos, die drei Hilfetelefone sind anonym.</div><p style="margin-top:12px">Wenn es eher um Unsicherheit als um Angst geht, kann eine Ehe-, Familien- und Lebensberatungsstelle euch begleiten. Für heute passt vielleicht etwas Leichtes.</p><div class="row" style="margin-top:14px"><button class="btn c" onclick="go('fuenf')">Fünf-Minuten-Abend</button><button class="btn l" onclick="go('home')">Zur Startseite</button></div>`)}
+$("#homeBtn").onclick=()=>{location.hash="";go("home")};$("#sosBtn").onclick=()=>go("notfall");$("#themeBtn").onclick=()=>{S.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";save();applyTheme()};
+function setTitle(t){$("#tt").textContent=t}
+const app=()=>$("#app");
+const VIEWS={};
+// ================= HOME =================
+VIEWS.home=()=>{
+  setTitle("Liebst du mich noch?");
+  const all=[
+   ["kompass","Der Kompassabend","Gemeinsam gegen die Schleife, mit Funken und Ereignissen.","#ef6351","✦"],
+   ["detektiv","Der Musterdetektiv","Kamera oder Kopf, fremde Paare, Selbstblick, eure Schleife.","#7a4f9a","◎"],
+   ["quiz","Wie gut kennst du mich?","Verdeckt antworten, raten, staunen.","#4a6fa5","?"],
+   ["naehe","Die Nähe-Runde","15 Minuten Berührung, gute Nachrichten, Neuland.","#d9677f","♥"],
+   ["fuenf","Der Fünf-Minuten-Abend","Eine gute Nachricht, eine leichte Karte, ein Dank.","#e09a2d","★"],
+   ["walk","Der Spaziergang","Die App liest Fragen vor, ihr geht nebeneinander.","#16a085","↝"],
+   ["gespraech","Das schwierige Gespräch","Ein echtes Thema in acht Schritten.","#c8553d","☁"],
+   ["stress","Das Stressgespräch","Belastung von außen gemeinsam auffangen.","#5b6bd6","☂"],
+   ["reparatur","Reparatur","Fünf Schritte nach dem Streit.","#d4932b","⟲"],
+   ["notfall","Es kracht gerade","Pause, Beruhigung, Wiedereinstieg.","#1d2b4f","!"],
+   ["saison","Die Saison","Sechs Wochen mit dem Buch.","#2a9d8f","◷"],
+   ["bingo","Bewunderungs-Bingo","Das Gute beim Gegenüber sammeln.","#b88a2b","▦"],
+   ["check","Der Beziehungscheck","Vier Fragen, euer Verlauf.","#3a95c9","◐"],
+   ["kapitel","Kapitel aus dem Buch","Karten passend zu jedem Kapitel.","#a0704a","¶"],
+   ["box","Die Kartenbox","Alle Karten und Spickzettel.","#1d2b4f","☰"],
+   ["erweiterung","Eigene Karten und Pakete","Schreiben, an- und ausschalten, teilen.","#1d2b4f","✎"],
+   ["anleitung","Anleitung und Hintergründe","Regeln, Forschung, Sicherheit.","#5b6bd6","i"]];
+  const tile=t=>`<button class="tile" style="--tc:${t[3]}" onclick="go('${t[0]}')"><span class="dot">${t[4]}</span><span><h3>${t[1]}</h3><p>${t[2]}</p></span></button>`;
+  const w=S.woche?`<div class="box"><div class="lbl">Eure Wochenkarte</div><h3>${esc(S.woche.name)}</h3><p class="small">${esc(S.woche.txt)}</p>${S.woche.plan?`<p class="small" style="margin-top:6px"><b>Plan:</b> ${esc(S.woche.plan)}</p>`:""}<div class="row" style="margin-top:10px"><button class="btn s l" onclick="S.woche=null;stat('woche');go('home')">Erledigt</button></div></div>`:`<div class="box"><div class="lbl">Eure Wochenkarte</div><p class="small mut">Nach jedem Spiel wählt ihr eine kleine Aufgabe für die nächsten Tage.</p><div class="row" style="margin-top:10px"><button class="btn s l" onclick="pickWoche()">Jetzt eine ziehen</button></div></div>`;
+  const v=S.vereinbarungen.length?S.vereinbarungen.slice(-3).reverse().map(x=>`<p class="small" style="margin-bottom:6px"><b>${esc(x.date)}</b> ${esc(x.txt)}</p>`).join("")+`<button class="btn s l" style="margin-top:6px" onclick="showVereinb()">Alle ansehen</button>`:`<p class="small mut">Vereinbarungen aus Gespräch, Stressgespräch und Reparatur landen hier.</p>`;
+  const bd=badges();const got=bd.filter(b=>b[2]).length;
+  const sz=S.saison?`<div class="box"><div class="lbl">Eure Saison</div><p class="small">Woche ${Math.min(6,Object.keys(S.saison.done||{}).length+1)} von 6: <b>${esc(D.saison[Math.min(5,Object.keys(S.saison.done||{}).length)][0])}</b></p><div class="row" style="margin-top:10px"><button class="btn s l" onclick="go('saison')">Zur Saison</button></div></div>`:`<div class="box"><div class="lbl">Sechs Wochen dranbleiben</div><p class="small mut">Die Saison führt euch Woche für Woche durch Themen aus dem Buch.</p><div class="row" style="margin-top:10px"><button class="btn s l" onclick="go('saison')">Saison ansehen</button></div></div>`;
+  app().innerHTML=`<div class="hero"><img src="${LOGO}" alt="BeziehungsUpdate"><div><h1>Liebst du mich noch?</h1><p>Das Spiel zum Buch. Wie viel Zeit habt ihr heute?</p></div></div>
+  <div class="names"><input id="nA" placeholder="Name Person A" value="${esc(S.names.A)}"><input id="nB" placeholder="Name Person B" value="${esc(S.names.B)}"></div>
+  <div class="big3">
+   <button class="bigc g1" onclick="go('fuenf')"><span class="ico">★</span><span class="k">Kurz</span><h3>Wir haben fünf Minuten</h3><p>Eine gute Nachricht, eine leichte Karte, ein Dank.</p></button>
+   <button class="bigc g2" onclick="go('abend')"><span class="ico">✦</span><span class="k">Gemütlich</span><h3>Wir haben einen Abend</h3><p>Spielen, reden, lachen. Ihr wählt, wie tief es geht.</p></button>
+   <button class="bigc g3" onclick="go('notfall')"><span class="ico">!</span><span class="k">Jetzt</span><h3>Es kracht gerade</h3><p>Pause, runterkommen, wieder zueinanderfinden.</p></button>
+  </div>
+  ${adaptTip()}
+  <div class="stand">${w}${sz}<div class="box"><div class="lbl">Eure Vereinbarungen</div>${v}</div><div class="box"><div class="lbl">Abzeichen · ${got} von ${bd.length}</div><div class="badges">${bd.map(b=>`<span class="badge ${b[2]?"on":""}" title="${esc(b[1])}">${esc(b[0])}</span>`).join("")}</div></div></div>
+  <details class="all"><summary>Alle Spielweisen</summary><div class="tiles" style="margin-top:14px">${all.map(tile).join("")}</div></details>`;
+  ["A","B"].forEach(p=>$("#n"+p).oninput=e=>{S.names[p]=e.target.value.slice(0,30);save()});
+};
+function adaptTip(){
+  const c=(S.checks||[]);if(!c.length)return `<div class="tip"><p><b>Tipp:</b> Macht einmal den Beziehungscheck. Danach schlägt euch die Startseite passende Spielweisen vor.</p><button class="btn s l" onclick="go('check')">Zum Check</button></div>`;
+  const L=c[c.length-1];const avg=D.check.map((_,i)=>(L.A[i]+L.B[i])/2);let lo=0;avg.forEach((x,i)=>{if(x<avg[lo])lo=i});
+  if(avg[lo]>=4.5)return `<div class="tip"><p><b>Euer letzter Check sieht gut aus.</b> Ein Neuland-Erlebnis hält das lebendig.</p><button class="btn s l" onclick="go('naehe')">Nähe-Runde</button></div>`;
+  const T=[["eure Zufriedenheit insgesamt","Ein Kompassabend in der Intensität Leicht","kompass"],["eure Nähe","Die Nähe-Runde mit Berührungskarten","naehe"],["euren Umgang mit Meinungsverschiedenheiten","Das Gesprächstraining oder eine Reparatur","gespraech"],["eure gemeinsame Freude","Der Fünf-Minuten-Abend und Neuland-Karten","fuenf"]][lo];
+  return `<div class="tip"><p>Weil ihr <b>${T[0]}</b> zuletzt am niedrigsten eingeschätzt habt, schlagen wir vor: ${T[1]}.</p><button class="btn s c" onclick="go('${T[2]}')">Los</button></div>`;
+}
+VIEWS.abend=()=>{setTitle("Ein Abend für euch");
+  const L=[["kompass","Der Kompassabend","Das Hauptspiel. 30 bis 60 Minuten.","#ef6351","✦"],["quiz","Wie gut kennst du mich?","Leicht und lustig. 15 bis 30 Minuten.","#4a6fa5","?"],["naehe","Die Nähe-Runde","Für müde Abende. 15 Minuten.","#d9677f","♥"],["detektiv","Der Musterdetektiv","Wenn ihr Muster verstehen wollt.","#7a4f9a","◎"],["walk","Der Spaziergang","Raus an die Luft, Fragen zum Vorlesen.","#16a085","↝"],["gespraech","Das schwierige Gespräch","Wenn ein Thema auf dem Tisch liegt.","#c8553d","☁"],["stress","Das Stressgespräch","Wenn der Alltag drückt.","#5b6bd6","☂"],["reparatur","Reparatur","Wenn ein Streit noch nachhängt.","#d4932b","⟲"]];
+  app().innerHTML=`<h2 style="font-size:30px;margin-bottom:6px">Was passt heute?</h2><p class="mut" style="margin-bottom:16px">Wenn ihr unsicher seid: Fangt mit dem Kompassabend an.</p><div class="tiles">${L.map(t=>`<button class="tile" style="--tc:${t[3]}" onclick="go('${t[0]}')"><span class="dot">${t[4]}</span><span><h3>${t[1]}</h3><p>${t[2]}</p></span></button>`).join("")}</div>`};
+// ================= NOTFALL =================
+let NF=null;
+VIEWS.notfall=()=>{setTitle("Es kracht gerade");NF={i:0,min:20};renderNotfall()};
+function renderNotfall(){
+  const i=NF.i;let h="";
+  if(i===0)h=`<div class="lbl">Schritt 1</div><h2>Stopp. Erst mal Pause.</h2><p>Wenn der Puls hoch ist, kann niemand gut zuhören. Das ist Körperchemie, kein Charakterfehler. Wählt, wie lange ihr euch Zeit nehmt.</p><div class="row" style="justify-content:center;margin-top:14px">${[20,30,60].map(m=>`<button class="tab ${NF.min===m?"on":""}" onclick="NF.min=${m};renderNotfall()">${m} Minuten</button>`).join("")}</div><div class="say">„Ich brauche eine Pause. Ich komme um ${new Date(Date.now()+NF.min*60000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})} Uhr zurück, dann reden wir weiter.“</div><p class="small mut">Diesen Satz laut sagen. Dann geht jeder in einen anderen Raum.</p><div class="safe" style="text-align:left">Wenn jemand Angst hat oder bedroht wird: Raum verlassen und Hilfe holen. Notruf 110. Hilfetelefon Gewalt gegen Frauen 116 016. Hilfetelefon Gewalt an Männern 0800 1239900.</div>`;
+  if(i===1)h=`<div class="lbl">Schritt 2</div><h2>Runterkommen</h2><p>Atmet mit dem Kreis: einatmen, wenn er wächst, langsam ausatmen, wenn er kleiner wird. Danach etwas Beruhigendes: Wasser trinken, kurz raus, Musik. Grübelt nicht über das nächste Argument.</p><div class="breath">atmen</div>${timerHTML("nft",NF.min)}`;
+  if(i===2)h=`<div class="lbl">Schritt 3</div><h2>Wieder zueinander</h2><p>Sucht euch einen Satz aus und sagt ihn als Erstes. Wer anfängt, macht es dem anderen leichter.</p><div class="reps">${D.repsaetze.map((r,k)=>`<button onclick="NF.r=${k};renderNotfall()">„${esc(r)}“</button>`).join("")}</div>${NF.r!=null?`<div class="say">„${esc(D.repsaetze[NF.r])}“</div>`:""}`;
+  if(i===3)h=`<div class="lbl">Schritt 4</div><h2>Wie geht es weiter?</h2><p>Ihr müsst das Thema nicht heute lösen. Entscheidet gemeinsam.</p><div class="grid2" style="margin-top:14px;text-align:left"><button class="pickc" onclick="go('gespraech')">Jetzt in Ruhe reden<br><span class="small mut" style="font-weight:400">mit dem Gesprächstraining</span></button><button class="pickc" onclick="go('reparatur')">Reparatur<br><span class="small mut" style="font-weight:400">die fünf Schritte</span></button><button class="pickc" onclick="stat('notfall');go('home')">Für heute reicht es<br><span class="small mut" style="font-weight:400">wir vereinbaren einen Termin</span></button></div>`;
+  app().innerHTML=`<div class="sosv"><div class="steps">${[0,1,2,3].map(k=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div>${h}<div class="row" style="margin-top:18px;justify-content:space-between"><button class="btn l" ${i===0?"disabled":""} onclick="stopTimer();NF.i--;renderNotfall()">Zurück</button>${i<3?`<button class="btn c" onclick="NF.i++;renderNotfall();if(NF.i===1)startTimer('nft',NF.min)">${i===0?"Pause starten":"Weiter"}</button>`:""}</div></div>`;
+}
+// ================= KAPITEL =================
+VIEWS.kapitel=(n)=>{setTitle("Kapitel aus dem Buch");
+  if(!n){app().innerHTML=`<h2 style="font-size:30px;margin-bottom:6px">Kapitel aus dem Buch</h2><p class="mut" style="margin-bottom:16px">Zu jedem Kapitel gibt es passende Karten und eine Spielweise. Im Buch führt ein QR-Code direkt hierher.</p><div class="tiles">${D.kapitel.map((k,i)=>`<button class="tile" style="--tc:#a0704a" onclick="location.hash='kapitel-${i+1}'"><span class="dot">${i+1}</span><span><h3>${esc(k[0])}</h3><p>${esc(k[1])}</p></span></button>`).join("")}</div>`;return}
+  const k=D.kapitel[n-1];if(!k){go("kapitel");return}
+  window._kn=n;window._kc=null;renderKapitel();
+};
+function kapDraw(){const k=D.kapitel[window._kn-1];const decks=k[2].filter(d=>deck(d).length);if(!decks.length)return null;return draw(decks[Math.random()*decks.length|0])}
+function renderKapitel(){const n=window._kn,k=D.kapitel[n-1],c=window._kc;
+  app().innerHTML=`<div style="max-width:600px;margin:0 auto"><div class="lbl">Kapitel ${n}</div><h2 style="font-size:30px">${esc(k[0])}</h2><p class="mut" style="margin:6px 0 14px">${esc(k[1])}</p>${c?cardHTML(c):`<div class="cardwrap"><div class="card static" style="--c:#a0704a"><div class="face back" style="position:relative;min-height:320px"><img src="${LOGO}" alt=""><div class="bn">Kapitel ${n}</div></div></div></div>`}<div class="acts"><button class="btn c" onclick="window._kc=kapDraw();renderKapitel();flipSoon()">${c?"Nächste Karte":"Karte ziehen"}</button><button class="btn l" onclick="go('${k[3]}')">${esc(k[4])}</button></div><div class="row" style="justify-content:center;margin-top:14px"><button class="btn s l" onclick="location.hash='kapitel'">Alle Kapitel</button></div></div>`}
+function stat(k,n){S.stats=S.stats||{};S.stats[k]=(S.stats[k]||0)+(n||1);save()}
+function badges(){const st=S.stats||{};return [
+ ["Erster Abend","Einen Kompassabend zu Ende gespielt",(st.games||0)>0],
+ ["Gewonnen","Die Schleife auf Abstand gehalten",(st.wins||0)>0],
+ ["Funkenflug","Zehn Funkenkarten gespielt",(st.funken||0)>=10],
+ ["Schleife benannt","Eurer Schleife einen Namen gegeben",!!(S.schleife&&S.schleife.name)],
+ ["Repariert","Eine Reparatur durchgezogen",(st.reparatur||0)>0],
+ ["Mutig gesprochen","Ein schwieriges Gespräch geführt",(st.gespraech||0)>0],
+ ["Team gegen Stress","Ein Stressgespräch geführt",(st.stress||0)>0],
+ ["Bingo","Eine Bingo-Reihe vollständig",(st.bingo||0)>0],
+ ["Kenner","Zehn Treffer bei „Wie gut kennst du mich?“",(st.treffer||0)>=10],
+ ["Kartenautoren","Eine eigene Karte geschrieben",S.custom.length>0],
+ ["Dranbleiber","Drei Saisonwochen geschafft",!!(S.saison&&Object.keys(S.saison.done||{}).length>=3)],
+ ["Ehrlicher Blick","Zwei Beziehungschecks gemacht",(S.checks||[]).length>=2],
+ ["Wochenheld","Eine Wochenkarte erledigt",(st.woche||0)>0],
+ ["Fünf Minuten","Fünf Fünf-Minuten-Abende",(st.fuenf||0)>=5],["Pause geschafft","Den Notfallmodus bis zum Ende genutzt",(st.notfall||0)>0]]}
+function showVereinb(){modal(`<h2>Eure Vereinbarungen</h2>${S.vereinbarungen.map((x,i)=>`<div class="pack"><div class="n"><b>${esc(x.date)}</b>${esc(x.txt)}</div><button class="btn s l" onclick="S.vereinbarungen.splice(${i},1);save();showVereinb()">Löschen</button></div>`).join("")||"<p>Noch keine.</p>"}<div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal();go('home')">Schließen</button></div>`)}
+function pickWoche(){
+  const a=draw("woche"),b=draw("woche");const two=[a,b].filter((x,i,arr)=>x&&arr.findIndex(y=>y&&y.name===x.name)===i);
+  window._wo=two;
+  modal(`<h2>Eure Wochenkarte</h2><p class="mut small" style="margin-bottom:10px">Sucht euch eine aus. Sie bleibt auf der Startseite, bis ihr sie erledigt.</p>${two.map((c,i)=>`<div class="box" style="margin-bottom:10px"><h3 style="font-size:18px">${esc(c.name)}</h3><p class="small">${esc(c.txt)}</p><div class="row" style="margin-top:8px"><button class="btn s c" onclick="chooseWoche(${i})">Diese nehmen</button></div></div>`).join("")}<button class="btn l s" onclick="closeModal()">Abbrechen</button>`);
+}
+function chooseWoche(i){const c=window._wo[i];window._woC=c;modal(`<h2>${esc(c.name)}</h2><p class="small">${esc(c.txt)}</p><div class="lbl" style="margin-top:14px">Euer Wenn-dann-Plan</div><p class="small mut" style="margin-bottom:8px">Ein konkreter Plan mit Situation und Handlung wird deutlich öfter umgesetzt als ein guter Vorsatz.</p><input id="wd1" placeholder="Wenn … (Situation, Zeit oder Ort)"><input id="wd2" style="margin-top:6px" placeholder="dann … (was ihr konkret tut)"><div class="row" style="margin-top:12px"><button class="btn c" onclick="saveWoche()">Speichern</button><button class="btn l" onclick="saveWoche(true)">Ohne Plan</button></div>`)}
+function saveWoche(noplan){const c=window._woC;const a=noplan?"":$("#wd1").value.trim().replace(/^wenn\s*/i,""),b=noplan?"":$("#wd2").value.trim().replace(/^dann\s*/i,"");S.woche={name:c.name,txt:c.txt,plan:a&&b?`Wenn ${a}, dann ${b}`:(a||b),date:new Date().toLocaleDateString("de-DE")};save();closeModal();go("home")}
+// ================= KOMPASSABEND =================
+let G=null;
+function newGame(target,schuh,int){G={turn:"A",start:"A",half:0,hearts:{},loop:0,max:8,target,schuh,int:int||"mittel",tools:{A:{},B:{}},card:null,fcard:null,persp:null,phase:"roll",log:"",turns:0};D.persp.forEach(p=>G.hearts[p.key]=0)}
+VIEWS.kompass=()=>{
+  setTitle("Der Kompassabend");
+  if(!G||G.phase==="over"){
+    const I=[["leicht","Leicht","Keine Tiefgangkarten. Nach jeder Karte kommt ein Funke."],["mittel","Mittel","Nach Übungen und Tiefgang kommt ein Funke."],["tief","Tief","Alle Karten. Funken nur nach Tiefgang."]];
+    app().innerHTML=`<div class="box" style="max-width:640px;margin:0 auto"><h2 style="font-size:28px;margin-bottom:8px">Der Kompassabend</h2>
+    <p>Ihr spielt gemeinsam gegen die Schleife. Ziel: Auf allen sechs Feldern des Kompasses liegt ein Herz, bevor die Schleife das letzte Feld erreicht.</p>
+    <p class="small mut" style="margin:8px 0 14px">Nach jeder vollen Runde rückt die Schleife vor. Wer bei sich selbst ein Muster bemerkt und es laut sagt, schiebt sie zurück. Jede dritte übersprungene Frage, Übung oder Gemeinsam-Karte schiebt sie vor, denn Ausweichen nährt die Schleife. Tiefgangkarten dürft ihr immer frei überspringen. Funkenkarten sind leichte, lustige oder zärtliche Karten nach ernsten Karten. Jeder zweite gespielte Funke schiebt die Schleife zurück. Ab und zu taucht ein Ereignis auf.</p>
+    <div class="lbl">Intensität</div><div class="grid2" style="margin-bottom:14px">${I.map((x,k)=>`<label class="pickc" style="font-weight:400"><input type="radio" name="int" value="${x[0]}" ${k===1?"checked":""} style="width:auto"> <b>${x[1]}</b><br><span class="small mut">${x[2]}</span></label>`).join("")}</div>
+    <div class="lbl">Länge</div><div class="row" style="margin-bottom:12px"><label class="row small"><input type="radio" name="tg" value="1" checked style="width:auto"> Ein Herz pro Feld</label><label class="row small"><input type="radio" name="tg" value="2" style="width:auto"> Zwei Herzen, langer Abend</label></div>
+    <div class="lbl">Variante</div><label class="row small" style="margin-bottom:16px"><input type="checkbox" id="schuh" style="width:auto"> Im Schuh des Gegenübers: Bei Fragen antwortet das Gegenüber so, wie es die ziehende Person einschätzt.</label>
+    <button class="btn c" onclick="startKompass()">Spiel starten</button></div>`;
+    return;
+  }
+  renderGame();
+};
+function startKompass(){const t=+document.querySelector('[name=tg]:checked').value,sc=$('#schuh').checked,i=document.querySelector('[name=int]:checked').value;const run=()=>{newGame(t,sc,i);renderGame()};if(i==="tief"&&!window._safeOK)safeGate(run);else run()}
+function compassSVG(){
+  const R=150,r=58;let s="";
+  D.persp.forEach((p,i)=>{
+    const a0=(-90+i*60-30)*Math.PI/180,a1=(-90+i*60+30)*Math.PI/180,P=(a,rad)=>[rad*Math.cos(a),rad*Math.sin(a)];
+    const[x0,y0]=P(a0,R),[x1,y1]=P(a1,R),[x2,y2]=P(a1,r),[x3,y3]=P(a0,r);
+    const am=(-90+i*60)*Math.PI/180,[tx,ty]=P(am,128),[hx,hy]=P(am,92);
+    let rot=i*60;if(rot>90&&rot<270)rot-=180;
+    const full=G.hearts[p.key]>=G.target;
+    const pickable=G.phase==="choose"&&!full;
+    const cls=["seg",G.phase==="choose"&&full?"dim":"",pickable?"pick":"",G.persp===p.key&&G.phase!=="roll"?"hi":""].join(" ");
+    let hearts="";for(let k=0;k<G.target;k++){const ox=G.target===2?(k?11:-11):0;const on=G.hearts[p.key]>k;hearts+=`<path transform="translate(${hx+ox-10},${hy-10}) scale(.85)" d="M12 21C5 15 1 11 1 6.5 1 3.4 3.4 1 6.4 1c2.2 0 4.2 1.3 5.6 3.2C13.4 2.3 15.4 1 17.6 1 20.6 1 23 3.4 23 6.5 23 11 19 15 12 21Z" fill="${on?"#fff":"none"}" stroke="#fff" stroke-width="1.6" ${on?"":"stroke-dasharray='2 2'"}/>`}
+    s+=`<g class="${cls}" ${pickable?`onclick="choosePersp('${p.key}')"`:""}><path d="M${x0},${y0}A${R},${R} 0 0 1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 0 0 ${x3},${y3}Z" fill="${p.color}" stroke="var(--bg)" stroke-width="3"/><text x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rot} ${tx} ${ty})" style="font:800 12.5px Jakarta,sans-serif;fill:#fff">${esc(p.name)}</text><text x="${hx}" y="${hy+(G.target===2?20:21)}" text-anchor="middle" style="font:800 10px Jakarta;fill:rgba(255,255,255,.8)">${i+1}</text>${hearts}</g>`;
+  });
+  return `<svg class="compass" viewBox="-158 -158 316 316">${s}<circle r="${r-3}" fill="#1d2b4f" stroke="var(--bg)" stroke-width="3"/><clipPath id="cc"><circle r="${r-8}"/></clipPath><image href="${LOGO}" x="${-(r-8)}" y="${-(r-8)}" width="${2*(r-8)}" height="${2*(r-8)}" clip-path="url(#cc)"/></svg>`;
+}
+const PIPS={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function dieHTML(n){return `<div class="die" id="die">${[...Array(9)].map((_,i)=>`<i style="visibility:${n&&PIPS[n].includes(i)?"visible":"hidden"}"></i>`).join("")}</div>`}
+function funkenHint(c){const o=G.turn==="A"?"B":"A";return ({
+  gute:`${N(G.turn)} erzählt eine gute Nachricht. ${N(o)} zieht vorher verdeckt eine Stilkarte, antwortet erst übertrieben in diesem Stil und dann als Mitfreuer mit drei echten Nachfragen.`,
+  kennen:`${N(o)} tippt, was ${N(G.turn)} antworten würde. Dann verrät ${N(G.turn)} die echte Antwort. Ein Fehltipp heißt: „Erzähl mir mehr.“`,
+  beruehrung:`Fragt kurz: Magst du? Nur wenn beide Ja sagen. Ein Nein ist völlig in Ordnung und wird mit „Danke“ beantwortet.`,
+  humor:`Nehmt nur kleine, abgeschlossene Themen. Gelacht wird über die Schleife und über sich selbst, nie über das Gegenüber.`,
+  neuland:`Macht es zusammen. Ungeschickt sein gehört dazu.`,
+  geschichte:`${N(G.turn)} beginnt. ${N(o)} hört zu und ergänzt danach seine Sicht.`})[c.deck]||"Macht es zusammen."}
+function renderGame(){
+  const other=G.turn==="A"?"B":"A";
+  let center="";
+  if(G.phase==="roll")center=`<div class="hint">${N(G.turn)} ist dran. Würfelt, um eine Perspektive zu bestimmen.</div><div class="acts"><button class="btn c" onclick="roll()">Würfeln</button></div>`;
+  else if(G.phase==="choose")center=`<div class="hint">Auf dieser Perspektive liegt schon alles. Tippt im Kompass auf eine Farbe ohne volles Feld.</div>`;
+  else if(G.phase==="funken"){
+    if(!G.fcard)center=`<div class="hint"><b>Funkenrunde.</b> Nach etwas Ernstem kommt etwas Leichtes. Jeder zweite gespielte Funke schiebt die Schleife ein Feld zurück.</div><div class="acts"><button class="btn c" onclick="drawFunken()">Funken ziehen</button><button class="btn l" onclick="G.phase='roll';renderGame()">Diesmal auslassen</button></div>`;
+    else center=cardHTML(G.fcard)+`<div class="hint">${funkenHint(G.fcard)}</div><div class="acts"><button class="btn c" onclick="funkenDone()">Gemacht</button>${G.fcard.deck==="gute"?`<button class="btn l" onclick="stilKarte()">Stilkarte für ${N(other)}</button>`:""}<button class="btn l" onclick="drawFunken()">Anderer Funke</button></div>`;
+  }
+  else if(G.phase==="card"){
+    const c=G.card,t=c.t;let acts="",hint="";
+    if(t==="F"){hint=G.schuh?`<b>Im Schuh des Gegenübers:</b> ${N(other)} antwortet so, wie ${N(G.turn)} wohl antworten würde. Dann sagt ${N(G.turn)}, wie nah das war, auf einer Skala von 1 bis 10.`:`${N(G.turn)} antwortet. Danach fasst ${N(other)} die Antwort in ein, zwei Sätzen zusammen.`;
+      acts=`<button class="btn c" onclick="heart()">${G.schuh?"Besprochen":"Richtig verstanden"}</button><button class="btn l" onclick="notYet()">Noch nicht ganz</button>`}
+    else if(t==="T"){hint=`Tiefgang: nur, wenn ihr beide nickt. Wer antwortet, bekommt kein Urteil, nur ein Danke.`;acts=`<button class="btn c" onclick="heart(true)">Geschafft</button>`}
+    else{hint=`Macht die Übung zusammen.`;acts=`<button class="btn c" onclick="heart()">Gemacht</button>`}
+    center=cardHTML(c)+`<div class="hint">${hint}</div><div class="acts">${acts}<button class="btn l" onclick="skipCard()">Weiter, andere Karte</button><button class="btn l" onclick="endTurn()">Zug ohne Herz beenden</button></div>`;
+  }
+  const toolBtns=p=>D.werkzeug.map((w,i)=>{const used=G.tools[p][i];const rep=w.name==="Pause"||w.name==="Stopp";return `<button class="tool ${used&&!rep?"used":""}" ${used&&!rep?"disabled":""} onclick="useTool('${p}',${i})">${esc(w.name)}</button>`}).join("");
+  const intName={leicht:"Leicht",mittel:"Mittel",tief:"Tief"}[G.int];
+  app().innerHTML=`<div class="game"><div>${compassSVG()}<div class="loop">${[...Array(G.max+1)].map((_,i)=>`<div class="${i===G.loop?"on":""} ${i===G.max?"end":""}">${i===0?"Start":i===G.max?"∞":i}</div>`).join("")}</div><p class="small mut" style="margin-top:6px">Die Schleifenleiste. Erreicht der Marker das letzte Feld, endet das Spiel. Intensität: ${intName}.</p></div>
+  <div><div class="turn"><div><div class="lbl">Am Zug</div><div class="who">${N(G.turn)}</div></div>${dieHTML(G.die)}</div>${center}<div class="log" id="log">${G.log}</div>
+  <div class="selfbar"><button class="btn s l" onclick="selfName()">Ich merke bei mir ein Muster</button></div>
+  <div class="tools"><div class="box"><h4>Werkzeuge ${N("A")}</h4><div class="row">${toolBtns("A")}</div></div><div class="box"><h4>Werkzeuge ${N("B")}</h4><div class="row">${toolBtns("B")}</div></div></div>
+  <p class="small mut" style="margin-top:8px">Jedes Werkzeug gilt einmal pro Spiel. „Pause“ und „Stopp“ so oft ihr wollt.</p></div></div>`;
+  if((G.phase==="card"||G.phase==="funken")&&G.fresh){flipSoon();G.fresh=false}else{const c=$("#theCard");if(c)c.classList.add("flip")}
+}
+function drawFunken(){
+  const decks=FUNKEN.filter(k=>deck(k).length);if(!decks.length){G.phase="roll";renderGame();return}
+  const k=decks[Math.random()*decks.length|0];
+  const f=k==="neuland"?(c=>c.typ!=="Diese Woche"):k==="geschichte"?(c=>c.typ!=="Traum im Konflikt"):null;
+  G.fcard=draw(k,f)||draw(k);G.fresh=true;renderGame();
+}
+function funkenDone(){stat("funken");G.fcard=null;G.phase="roll";G.fz=(G.fz||0)+1;if(G.fz%2===0){if(moveLoop(-1,"Zweiter Funke: Die Schleife geht ein Feld zurück."))return}else G.log="Funke gespielt. Beim nächsten Funken weicht die Schleife zurück.";renderGame();maybeEvent()}
+function stilKarte(){const o=G.turn==="A"?"B":"A";modal(`<h2>Nur für ${N(o)}</h2><p class="mut">${N(G.turn)} schaut kurz weg.</p><div class="row" style="margin-top:12px"><button class="btn c" onclick="showStil()">Stilkarte ansehen</button></div>`)}
+function showStil(){const s=D.stile.filter(x=>!x[3]);const c=s[Math.random()*s.length|0];modal(`<div class="lbl">Deine Stilkarte</div><h2>${esc(c[0])}</h2><p class="small mut" style="margin-bottom:8px">${esc(c[1])}</p><p>${esc(c[2])}</p><div class="hint" style="margin:12px 0"><b>Danach:</b> ${esc(D.stile[0][2])}</div><button class="btn" onclick="closeModal()">Verstanden</button>`)}
+function isHeavy(c){if(!c)return false;if(G.int==="leicht")return true;if(G.int==="mittel")return c.t==="T"||c.t==="U";return c.t==="T"}
+function maybeEvent(){if(G.phase==="roll"&&deck("ereignis").length&&Math.random()<.2)setTimeout(eventCard,350)}
+function eventCard(){
+  const c=draw("ereignis");if(!c)return;window._ev=c;let acts=`<button class="btn c" onclick="closeModal()">Erledigt</button>`;
+  if(c.name==="Glücksfund"&&!c.own)acts=`<button class="btn c" onclick="closeModal();if(!moveLoop(-1,'Glücksfund: Die Schleife geht ein Feld zurück.'))renderGame()">Juhu</button>`;
+  if(c.name==="Rückenwind"&&!c.own)acts=D.persp.filter(p=>G.hearts[p.key]<G.target).map(p=>`<button class="btn s" style="background:${p.color}" onclick="G.hearts['${p.key}']++;closeModal();renderGame();if(D.persp.every(q=>G.hearts[q.key]>=G.target))setTimeout(win,400)">Herz auf ${esc(p.name)}</button>`).join("")+`<button class="btn s l" onclick="closeModal()">Ohne Herz weiter</button>`;
+  modal(`<div class="lbl">Ereignis</div>`+cardHTML(c,{static:true})+`<div class="acts">${acts}</div>`);
+}
+function say(t){G.log=t;const l=$("#log");if(l)l.textContent=t}
+function moveLoop(d,why){G.loop=Math.max(0,Math.min(G.max,G.loop+d));G.log=why;if(G.loop>=G.max){renderGame();setTimeout(lose,400);return true}return false}
+function roll(){
+  const n=1+Math.random()*6|0;G.die=n;const p=D.persp[n-1];
+  renderGame();$("#die").classList.add("roll");
+  setTimeout(()=>{if(G.hearts[p.key]>=G.target){G.phase="choose";G.persp=null;renderGame()}else{choosePersp(p.key)}},520);
+}
+function choosePersp(key){const c=draw(key,G.int==="leicht"?(x=>x.t!=="T"):null);if(!c){say("In diesem Stapel sind keine Karten aktiv.");return}G.persp=key;G.card=c;G.phase="card";G.fresh=true;G.log="";renderGame()}
+function skipCard(){const t=G.card&&G.card.t;if(t!=="T"){G.skips=(G.skips||0)+1;if(G.skips%3===0){choosePersp(G.persp);if(moveLoop(1,"Dritte übersprungene Karte: Ausweichen nährt die Schleife. Sie rückt ein Feld vor."))return;renderGame();return}}choosePersp(G.persp);say(t==="T"?"Tiefgang zurückgelegt. Das ist immer frei.":"Karte zurückgelegt. Noch "+(3-(G.skips%3))+" bis die Schleife vorrückt.")}
+function notYet(){say(`${N(G.turn)} ergänzt, was gefehlt hat. Dann versucht ${N(G.turn==="A"?"B":"A")} es noch einmal.`.replace(/&amp;/g,"&"))}
+function heart(deep){if(G.phase!=="card")return;const heavy=isHeavy(G.card);G.hearts[G.persp]++;let msg="Ein Herz für "+D.persp.find(p=>p.key===G.persp).name+".";if(deep){G.loop=Math.max(0,G.loop-1);msg+=" Tiefgang geschafft: Die Schleife geht ein Feld zurück."}G.log=msg;if(D.persp.every(p=>G.hearts[p.key]>=G.target)){G.phase="won";renderGame();setTimeout(win,500);return}endTurn(true,heavy)}
+function endTurn(keepLog,heavy){
+  if(!keepLog)G.log="";
+  G.turn=G.turn==="A"?"B":"A";G.phase=heavy?"funken":"roll";G.card=null;G.fcard=null;G.half++;
+  if(G.half%2===0){if(moveLoop(1,(G.log?G.log+" ":"")+"Runde vorbei: Die Schleife rückt ein Feld vor."))return}
+  renderGame();maybeEvent();
+}
+function selfName(){if(moveLoop(-1,"Muster bei sich selbst erkannt und benannt. Die Schleife geht ein Feld zurück."))return;renderGame()}
+function accuse(){if(moveLoop(2,"Ein Vorwurf füttert die Schleife: zwei Felder vor. Wer mag, übersetzt den Satz noch einmal."))return;renderGame()}
+function useTool(p,i){
+  const w=D.werkzeug[i];
+  if(w.name==="Stopp"){modal(`<h2>Stopp</h2><p>Für heute ist es genug. Keine Begründung nötig, keine Diskussion. Danke fürs Mitspielen.</p><div class="row" style="margin-top:14px"><button class="btn c" onclick="G.phase='over';stat('games');closing()">Spiel beenden</button><button class="btn l" onclick="closeModal()">Doch weiterspielen</button></div>`);return}
+  if(w.name==="Pause"){modal(`<h2>Pause</h2><p>${N(p)} ist überflutet und braucht eine Pause. Macht etwas Beruhigendes, keine Gedankenkreise über das nächste Argument.</p><div class="lbl" style="margin-top:12px">Wie lange?</div><div class="row">${[20,30,60].map(m=>`<button class="btn s l" onclick="pauseStart(${m})">${m} Minuten</button>`).join("")}</div><div id="pz"></div><div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal()">Wir sind zurück</button></div>`);return}
+  G.tools[p][i]=true;
+  const back=["Danke","Mein Anteil","Hab ich dich richtig verstanden?"].includes(w.name);
+  modal(`<h2>${esc(w.name)}</h2><p class="q" style="font-family:Fraunces;font-style:italic;font-size:22px;margin:8px 0">„${esc(w.satz)}“</p><p class="small mut">${esc(w.regel)}</p><div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal();${back?`if(!moveLoop(-1,'${esc(w.name).replace(/'/g,"")}: Die Schleife geht ein Feld zurück.'))renderGame()`:"renderGame()"}">Okay</button></div>`);
+}
+function pauseStart(m){const back=new Date(Date.now()+m*60000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});$("#pz").innerHTML=`<p style="margin-top:12px"><b>Rückkehr um ${back} Uhr.</b></p>`+timerHTML("pt",m);startTimer("pt",m)}
+function closing(){const s=D.abschluss[Math.random()*D.abschluss.length|0];modal(`<div class="lbl">Zum Abschluss</div><h2>Jeder beendet den Satz</h2><p style="font-family:Fraunces;font-style:italic;font-size:24px;margin:14px 0">„${esc(s)}“</p><p class="small mut">Das Gegenüber sagt nur Danke.</p><div class="row" style="margin-top:14px"><button class="btn c" onclick="pickWoche()">Weiter zur Wochenkarte</button></div>`)}
+function win(){if(G.phase==="over")return;G.phase="over";stat("games");stat("wins");modal(`<h2>Geschafft</h2><p>Auf allen sechs Feldern liegt ein Herz. Ihr habt die Schleife heute auf Abstand gehalten.</p><div class="row" style="margin-top:14px"><button class="btn c" onclick="closing()">Zum Abschluss</button></div>`)}
+function lose(){if(G.phase==="over")return;G.phase="over";stat("games");const ms=deck("muster");modal(`<h2>Die Schleife war heute schneller</h2><p>Kein Drama, nur ein Hinweis. Welches Muster hat euch heute gebremst? Wählt gemeinsam eines.</p><div class="grid2" style="margin-top:12px">${ms.map(m=>`<button class="pickc" onclick="this.classList.toggle('sel')">${esc(m.name)}</button>`).join("")}</div><div class="row" style="margin-top:14px"><button class="btn c" onclick="closing()">Zum Abschluss</button></div>`)}
+// ================= MUSTERDETEKTIV =================
+let MD={tab:"kk"};
+VIEWS.detektiv=()=>{setTitle("Der Musterdetektiv");renderMD()};
+function renderMD(){
+  const tabs=[["kk","Kamera oder Kopf"],["szene","Fremde Paare"],["selbst","Selbstblick"],["schleife","Unsere Schleife"]];
+  app().innerHTML=`<div class="tabs">${tabs.map(t=>`<button class="tab ${MD.tab===t[0]?"on":""}" onclick="MD.tab='${t[0]}';MD.st=null;renderMD()">${t[1]}</button>`).join("")}</div><div id="md"></div>`;
+  ({kk:mdKK,szene:mdSzene,selbst:mdSelbst,schleife:mdSchleife})[MD.tab]();
+}
+// secret pick: pass the device
+function secretPick(title,options,cb,player){
+  $("#md").innerHTML=`<div class="box" style="max-width:600px;margin:0 auto;text-align:center"><div class="lbl">Geheime Wahl</div><h2>${N(player)} ist dran</h2><p class="mut" style="margin:8px 0 14px">${N(player==="A"?"B":"A")} schaut kurz weg.</p><button class="btn c" onclick="window._spGo()">Ich bin ${N(player)}, zeigen</button></div>`;
+  window._spGo=()=>{$("#md").innerHTML=`<div class="box"><div class="lbl">${N(player)}</div><h3 style="margin-bottom:10px">${title}</h3><div class="grid2">${options.map((o,i)=>`<button class="pickc" onclick="window._spDone(${i})">${esc(o)}</button>`).join("")}</div></div>`};
+  window._spDone=i=>cb(i);
+}
+function mdKK(){
+  if(!MD.st)MD.st={c:draw("kamera"),A:null,B:null,rev:false,score:MD.score||0,n:MD.n||0};
+  const s=MD.st,c=s.c;if(!c){$("#md").innerHTML="<p>Keine Karten aktiv.</p>";return}
+  const pick=p=>`<div class="box"><b>${N(p)}</b><div class="kd"><button class="k ${s[p]==="K"&&s.rev?"sel":""}" onclick="kkPick('${p}','K')">Kamera</button><button class="d ${s[p]==="D"&&s.rev?"sel":""}" onclick="kkPick('${p}','D')">Kopf</button></div><p class="small mut" style="margin-top:6px">${s[p]?(s.rev?(s[p]===c.kd?"Richtig":"Daneben"):"gewählt"):"noch offen"}</p></div>`;
+  $("#md").innerHTML=`<p class="mut small" style="margin-bottom:8px;text-align:center">Die Kamera nimmt nur auf, was man sehen oder hören kann. Der Kopf fügt eine Deutung hinzu. Wählt verdeckt, dann aufdecken.</p>${cardHTML({...c,deck:"kamera"},{static:true})}<div class="vote" style="max-width:520px;margin:0 auto">${pick("A")}${pick("B")}</div>
+  ${s.rev?`<div class="hint"><b>${c.kd==="K"?"Kamera.":"Kopf."}</b> ${esc(c.hin)}${c.kd==="D"?" Formuliert den Satz gemeinsam als Kamera-Satz.":""}</div>`:""}
+  <div class="acts">${s.rev?`<button class="btn c" onclick="MD.score=MD.st.score;MD.n=MD.st.n;MD.st=null;mdKK()">Nächste Karte</button>`:`<button class="btn c" ${s.A&&s.B?"":"disabled"} onclick="kkReveal()">Aufdecken</button>`}</div><p class="small mut" style="text-align:center;margin-top:10px">Gemeinsame Treffer: ${s.score} von ${s.n*2}</p>`;
+}
+function kkPick(p,v){if(MD.st.rev)return;MD.st[p]=v;mdKK()}
+function kkReveal(){const s=MD.st;s.rev=true;s.n++;s.score+=(s.A===s.c.kd)+(s.B===s.c.kd);mdKK()}
+function mdSzene(){
+  const ms=deck("muster");
+  if(!MD.st){MD.st={c:draw("szenen"),step:0}}
+  const s=MD.st,c=s.c;if(!c){$("#md").innerHTML="<p>Keine Szenen aktiv.</p>";return}
+  if(s.step===0){$("#md").innerHTML=cardHTML({...c,deck:"szenen"},{static:true})+`<div class="hint">Lest die Szene. Dann tippt jeder verdeckt auf das Muster, das er darin sieht.</div><div class="acts"><button class="btn c" onclick="MD.st.step=1;mdSzene()">Muster wählen</button><button class="btn l" onclick="MD.st=null;mdSzene()">Andere Szene</button></div>`;return}
+  if(s.step===1){secretPick("Welches Muster steckt in der Szene?",ms.map(m=>m.name),i=>{s.A=i;s.step=2;mdSzene()},"A");return}
+  if(s.step===2){secretPick("Welches Muster steckt in der Szene?",ms.map(m=>m.name),i=>{s.B=i;s.step=3;mdSzene()},"B");return}
+  const lv=[["Ereignis","Was passiert, das die Kamera sehen kann?"],["Bedeutung","Welche Bedeutung gibt jeder der beiden dem Ereignis?"],["Schutz","Wie schützt sich jeder?"],["Schleife","Wie bestätigt die Reaktion des einen die Angst des Gegenübers?"],["Ausstieg","Mit welchem Satz hätte einer aussteigen können?"]];
+  $("#md").innerHTML=cardHTML({...c,deck:"szenen"},{static:true})+`<div class="vote" style="max-width:600px;margin:0 auto"><div class="box"><b>${N("A")}</b><p>${esc(ms[s.A].name)}</p></div><div class="box"><b>${N("B")}</b><p>${esc(ms[s.B].name)}</p></div></div><div class="hint">Lösungsidee: <b>${esc(c.loes)}</b>. Es gibt mehrere richtige Antworten.</div><div class="box" style="max-width:600px;margin:10px auto"><div class="lbl">Die vier Ebenen</div>${lv.map(l=>`<p class="small" style="margin-bottom:6px"><b>${l[0]}.</b> ${l[1]}</p>`).join("")}</div><div class="acts"><button class="btn c" onclick="MD.st=null;mdSzene()">Nächste Szene</button><button class="btn l" onclick="MD.tab='selbst';MD.st=null;renderMD()">Weiter zum Selbstblick</button></div>`;
+}
+function mdSelbst(){
+  const ms=deck("muster");if(!MD.st)MD.st={step:0,tipp:false};const s=MD.st;
+  if(s.step===0){$("#md").innerHTML=`<div class="box" style="max-width:620px;margin:0 auto"><h2 style="margin-bottom:8px">Selbstblick</h2><p>Jeder sucht verdeckt die Musterkarte, die am meisten zu ihm selbst passt. Nicht zum Partner. Danach deckt ihr auf, jeder erzählt ein Beispiel, und das Gegenüber darf nur nachfragen.</p><label class="row small" style="margin:12px 0"><input type="checkbox" id="tp" style="width:auto"> Tipprunde für Mutige: Jeder tippt zusätzlich, welche Karte das Gegenüber für sich wählt.</label><button class="btn c" onclick="MD.st.tipp=$('#tp').checked;MD.st.step=1;mdSelbst()">Los</button></div>`;return}
+  const nm=ms.map(m=>m.name);
+  if(s.step===1)return secretPick("Welches Muster passt am meisten zu dir selbst?",nm,i=>{s.A=i;s.step=s.tipp?2:3;mdSelbst()},"A");
+  if(s.step===2)return secretPick(`Was glaubst du, wählt ${N("B")} für sich?`,nm,i=>{s.tA=i;s.step=3;mdSelbst()},"A");
+  if(s.step===3)return secretPick("Welches Muster passt am meisten zu dir selbst?",nm,i=>{s.B=i;s.step=s.tipp?4:5;mdSelbst()},"B");
+  if(s.step===4)return secretPick(`Was glaubst du, wählt ${N("A")} für sich?`,nm,i=>{s.tB=i;s.step=5;mdSelbst()},"B");
+  const col=(p,o,t)=>`<div>${cardHTML({...ms[s[p]],deck:"muster"},{static:true})}${s.tipp?`<p class="small" style="text-align:center">${N(o)} hat getippt: <b>${esc(ms[t].name)}</b>${t===s[p]?" (Treffer)":""}</p>`:""}</div>`;
+  $("#md").innerHTML=`<div class="vote" style="align-items:start"><div><h3 style="text-align:center">${N("A")}</h3>${col("A","B",s.tB)}</div><div><h3 style="text-align:center">${N("B")}</h3>${col("B","A",s.tA)}</div></div><div class="hint">Jeder erzählt ein Beispiel aus den letzten Wochen. Das Gegenüber fragt nur nach und bestätigt nicht. Ein Tipptreffer heißt nicht, dass ihr euch durchschaut, nur dass ihr euch gut beobachtet.</div><div class="acts"><button class="btn c" onclick="MD.tab='schleife';MD.st=null;renderMD()">Weiter: Unsere Schleife</button></div>`;
+}
+function mdSchleife(){
+  const L=[["ereignis","Ereignis","Was passiert, das die Kamera sehen kann?"],["bedeutung","Bedeutung","Was sagt mein Kopf dazu? Welche Angst wird wach?"],["schutz","Schutz","Was tue ich dann, um mich zu schützen?"],["schleife","Schleife","Wie bestätigt die Reaktion des Gegenübers meine Angst?"],["zeichen","Frühes Zeichen","Woran merke ich, dass wir hineinrutschen?"],["ausstieg","Ausstieg","Was mache ich beim nächsten Mal als Erstes anders?"]];
+  const s=S.schleife||{name:"",A:{},B:{}};
+  $("#md").innerHTML=`<div class="box"><h2 style="margin-bottom:6px">Unsere Schleife</h2><p class="small mut" style="margin-bottom:12px">Füllt eure Spalten aus. Gebt der Schleife einen Namen, gern einen albernen. Paare, die ihre Schleife „Waschmaschine“ nennen, lachen im nächsten Streit oft früher.</p>
+  <div class="lbl">Unsere Schleife heißt</div><input id="sn" value="${esc(s.name)}" placeholder="zum Beispiel Ping-Pong">
+  <table class="f" style="margin-top:12px"><tr><td></td><td><b>${N("A")}</b></td><td><b>${N("B")}</b></td></tr>${L.map(l=>`<tr><td>${l[1]}<br><span class="mut small" style="font-weight:400">${l[2]}</span></td><td><textarea data-p="A" data-k="${l[0]}">${esc(s.A[l[0]])}</textarea></td><td><textarea data-p="B" data-k="${l[0]}">${esc(s.B[l[0]])}</textarea></td></tr>`).join("")}</table>
+  <p style="margin-top:10px;font-weight:700">Die Schleife ist der Gegner, nicht einer von uns.</p><div class="row noprint" style="margin-top:12px"><button class="btn" onclick="window.print()">Drucken</button><span class="small mut">Wird automatisch gespeichert.</span></div></div>`;
+  const upd=()=>{const n={name:$("#sn").value,A:{},B:{}};document.querySelectorAll("#md textarea").forEach(t=>n[t.dataset.p][t.dataset.k]=t.value);S.schleife=n;save()};
+  $("#md").oninput=upd;
+}
+// ================= GESPRÄCH =================
+let GS=null;
+VIEWS.gespraech=()=>{setTitle("Das schwierige Gespräch");GS={i:0,amp:null,thema:"",starter:"A",ver:"",checks:{}};renderGS()};
+const GS_STEPS=["Thema","Rahmen","Aufwärmen","Erste Runde","Zweite Runde","Muster","Vereinbarung","Abschluss"];
+function renderGS(){
+  const i=GS.i,o=GS.starter==="A"?"B":"A";let h="";
+  if(i===0)h=`<h2>1. Thema wählen</h2><p>Für das Training eignen sich Themen, die Aufmerksamkeit brauchen. Wie steht euer Thema?</p><div class="grid2" style="margin:12px 0">${[["g","Trägt","Läuft gut. Feiert es lieber."],["y","Braucht Aufmerksamkeit","Gut geeignet."],["r","Schwerwiegend","Gehört nicht ins Spiel."],["u","Unklar","Erst beobachten."]].map(a=>`<button class="pickc ${GS.amp===a[0]?"sel":""}" onclick="GS.amp='${a[0]}';renderGS()">${a[1]}<br><span class="small mut" style="font-weight:400">${a[2]}</span></button>`).join("")}</div>
+   ${GS.amp==="r"?`<div class="safe">Ein schwerwiegendes Thema verdient mehr als ein Spiel. Eine Ehe-, Familien- und Lebensberatungsstelle in eurer Nähe kann euch begleiten. Wenn Gewalt, Drohungen oder Angst eine Rolle spielen: Hilfetelefon Gewalt gegen Frauen 116 016, Hilfetelefon Gewalt an Männern 0800 1239900.</div>`:""}
+   ${GS.amp==="u"?`<div class="hint">Nehmt euch drei Tage zum Beobachten, zum Beispiel mit der Wochenkarte „Nur beobachten“. Danach sprecht ihr.</div>`:""}
+   <div class="lbl" style="margin-top:12px">Unser Thema in einem Satz</div><input id="th" value="${esc(GS.thema)}"><div class="lbl" style="margin-top:12px">Wer bringt das Thema mit?</div><div class="row"><button class="tab ${GS.starter==="A"?"on":""}" onclick="GS.starter='A';renderGS()">${N("A")}</button><button class="tab ${GS.starter==="B"?"on":""}" onclick="GS.starter='B';renderGS()">${N("B")}</button></div>`;
+  if(i===1)h=`<h2>2. Rahmen setzen</h2><p>Handys weg, Wecker an. Ihr habt etwa 30 Minuten. Diese Regeln gelten:</p><ol style="margin:10px 0 0 20px">${D.regeln.map(r=>`<li style="margin-bottom:4px">${esc(r)}</li>`).join("")}</ol><div class="hint">Wenn der Puls hochgeht: „Pause“ mit Rückkehrzeit. Wenn es genug ist: „Stopp“. Beides findet ihr unten.</div>`;
+  if(i===2){if(!GS.ue)GS.ue=[draw("uebersetzer"),draw("uebersetzer")];h=`<h2>3. Aufwärmen</h2><p>Jeder übersetzt einen Vorwurf in Gefühl, Bedürfnis und Bitte. Dann aufdecken, wie man es auch sagen könnte.</p>${GS.ue.map((c,k)=>c?`<div class="box" style="margin-top:10px"><div class="lbl">${N(k?"B":"A")}</div><p style="font-family:Fraunces;font-style:italic;font-size:20px">„${esc(c.vor)}“</p><details style="margin-top:6px"><summary class="small" style="cursor:pointer">Beispiel zeigen</summary><p class="small" style="margin-top:6px">${esc(c.bsp)}</p></details></div>`:"").join("")}`}
+  if(i===3||i===4){const sp=i===3?GS.starter:o,zu=i===3?o:GS.starter;h=`<h2>${i===3?"4. Erste":"5. Zweite"} Runde</h2><div class="box" style="text-align:center;margin:10px 0"><div class="lbl">Rederecht</div><div style="font-family:Fraunces;font-size:26px">♥ ${N(sp)}</div></div>${timerHTML("t"+i,5)}
+   <div class="vote" style="margin-top:14px"><div class="box"><div class="lbl">${N(sp)} spricht</div><p class="small"><b>Kamera:</b> Mir ist aufgefallen, dass …</p><p class="small"><b>Gefühl:</b> Ich habe mich dabei … gefühlt.</p><p class="small"><b>Bedeutung:</b> Für mich bedeutet das …</p><p class="small"><b>Bitte:</b> Würdest du …?</p></div><div class="box"><div class="lbl">${N(zu)} hört zu</div><p class="small">„Ich habe gehört …“</p><p class="small">„Das ergibt Sinn, weil …“</p><p class="small">„Ich kann mir vorstellen, dass du dich … fühlst.“</p><p class="small mut" style="margin-top:6px">Zustimmen ist nicht nötig. Verstehen reicht.</p></div></div>`}
+  if(i===5){const ms=deck("muster");h=`<h2>6. Das Muster suchen</h2><p>Welches Muster läuft bei diesem Thema ab? Tippt an, was passt. Wer seinen eigenen Anteil benennt, macht den ersten Schritt hinaus.</p><div class="grid2" style="margin-top:12px">${ms.map((m,k)=>`<button class="pickc ${GS.m===k?"sel":""}" onclick="GS.m=${k};renderGS()">${esc(m.name)}</button>`).join("")}</div>${GS.m!=null?`<div class="hint"><b>Erster Ausstieg:</b> ${esc(ms[GS.m].aus)}</div>`:""}`}
+  if(i===6){const Q=[["sicher","Kann jeder ehrlich sagen, wenn es nicht klappt?"],["ehrlich","Steckt kein verstecktes Nein darin?"],["gegenseitig","Tragen beide etwas bei?"],["beweglich","Wissen wir, wann wir sie wieder anschauen?"],["freiwillig","Würde jeder auch ohne Druck zustimmen?"]];h=`<h2>7. Eine kleine Vereinbarung</h2><p>Klein ist besser als groß.</p><textarea id="ver" style="margin-top:10px" placeholder="Wir vereinbaren, dass …">${esc(GS.ver)}</textarea><div class="lbl" style="margin-top:12px">Prüfen</div>${Q.map(q=>`<label class="row small" style="margin-bottom:6px"><input type="checkbox" style="width:auto" ${GS.checks[q[0]]?"checked":""} onchange="GS.checks['${q[0]}']=this.checked"> <b>${q[0]}:</b> ${q[1]}</label>`).join("")}`}
+  if(i===7)h=`<h2>8. Abschluss</h2><p>Jeder sagt: „Danke, dass du das mit mir besprochen hast.“ Egal, wie es gelaufen ist. Ihr habt es versucht.</p>${GS.ver?`<div class="hint"><b>Eure Vereinbarung:</b> ${esc(GS.ver)}</div>`:""}<div class="row" style="margin-top:12px"><button class="btn c" onclick="saveGS()">${GS.ver?"Vereinbarung speichern und Wochenkarte wählen":"Wochenkarte wählen"}</button></div>`;
+  app().innerHTML=`<div style="max-width:720px;margin:0 auto"><div class="steps">${GS_STEPS.map((_,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div><div class="box">${h}</div>
+  <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn l" ${i===0?"disabled":""} onclick="gsNav(-1)">Zurück</button><div class="row"><button class="btn s l" onclick="useTool('A',0)">Pause</button><button class="btn s l" onclick="gsStopp()">Stopp</button></div>${i<7?`<button class="btn" ${i===0&&GS.amp==="r"?"disabled":""} onclick="gsNav(1)">Weiter</button>`:"<span></span>"}</div></div>`;
+  const th=$("#th");if(th)th.oninput=e=>GS.thema=e.target.value;const v=$("#ver");if(v)v.oninput=e=>GS.ver=e.target.value;
+}
+function gsNav(d){stopTimer();GS.i=Math.max(0,Math.min(7,GS.i+d));renderGS();window.scrollTo(0,0)}
+function gsStopp(){modal(`<h2>Stopp</h2><p>Für heute ist es genug. Das ist kein Scheitern. Ein vertagtes Gespräch ist besser als eines, das ihr beide bereut. Vereinbart, wann ihr weitermacht.</p><div class="row" style="margin-top:14px"><button class="btn c" onclick="go('home')">Beenden</button><button class="btn l" onclick="closeModal()">Weiter</button></div>`)}
+function saveGS(){stat("gespraech");if(GS.ver.trim()){S.vereinbarungen.push({txt:(GS.thema?GS.thema+": ":"")+GS.ver.trim(),date:new Date().toLocaleDateString("de-DE")});save()}pickWoche()}
+// ================= REPARATUR =================
+let RP=null;
+VIEWS.reparatur=()=>{setTitle("Reparatur");RP={i:0,who:"A",ver:""};renderRP()};
+function renderRP(){
+  const st=D.reparatur,i=RP.i;let h;
+  if(i===0)h=`<h2>Reparatur nach dem Streit</h2><p>Frühestens ein paar Stunden danach. Wer den Bruch verursacht hat, führt durch die fünf Schritte. Das Gegenüber darf jederzeit sagen, was noch fehlt.</p><div class="lbl" style="margin-top:12px">Wer repariert?</div><div class="row"><button class="tab ${RP.who==="A"?"on":""}" onclick="RP.who='A';renderRP()">${N("A")}</button><button class="tab ${RP.who==="B"?"on":""}" onclick="RP.who='B';renderRP()">${N("B")}</button></div><p class="small mut" style="margin-top:10px">Haben beide einen Anteil, macht ihr zwei Durchgänge. Wer anfängt, macht es dem Gegenüber meist leichter.</p>`;
+  else if(i<=5){const s=st[i-1];h=`<div class="lbl">Schritt ${i} von 5 · ${N(RP.who)}</div><h2>${esc(s[0])}</h2><p style="font-family:Fraunces;font-style:italic;font-size:22px;margin:10px 0">${esc(s[1])}</p><p class="small mut">${esc(s[2])}</p>`}
+  else h=`<h2>Was sich verändert</h2><p>Schreibt auf, was beim nächsten Mal anders laufen soll.</p><textarea id="rv" style="margin-top:10px" placeholder="Nächstes Mal werde ich …">${esc(RP.ver)}</textarea><p class="small mut" style="margin-top:8px">Eine Entschuldigung beendet den Streit. Eine Reparatur verändert, was danach passiert.</p><div class="row" style="margin-top:12px"><button class="btn c" onclick="stat('reparatur');if(RP.ver.trim()){S.vereinbarungen.push({txt:'Reparatur: '+RP.ver.trim(),date:new Date().toLocaleDateString('de-DE')});save()}go('home')">Speichern und fertig</button><button class="btn l" onclick="RP.i=0;RP.who=RP.who==='A'?'B':'A';renderRP()">Zweiter Durchgang</button></div>`;
+  app().innerHTML=`<div style="max-width:680px;margin:0 auto"><div class="steps">${[...Array(7)].map((_,k)=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div><div class="box">${h}</div><div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn l" ${i===0?"disabled":""} onclick="RP.i--;renderRP()">Zurück</button>${i<6?`<button class="btn" onclick="RP.i++;renderRP()">Weiter</button>`:""}</div></div>`;
+  const rv=$("#rv");if(rv)rv.oninput=e=>RP.ver=e.target.value;
+}
+// ================= NÄHE =================
+VIEWS.naehe=()=>{setTitle("Die Nähe-Runde");window._nc=null;renderNaehe()};
+function naeheDraw(){const keys=D.persp.map(p=>p.key);const pool=[];keys.forEach(k=>deck(k).forEach(c=>{if(c.t==="G"||k==="lebendigkeit")pool.push(c)}));["beruehrung","gute","neuland","kennen","geschichte"].forEach(k=>deck(k).forEach(c=>{if(c.typ!=="Diese Woche"&&c.typ!=="Traum im Konflikt")pool.push(c)}));if(!pool.length)return null;return pool[Math.random()*pool.length|0]}
+function renderNaehe(){
+  const c=window._nc;
+  app().innerHTML=`<div style="max-width:560px;margin:0 auto;text-align:center"><p class="mut">Zieht abwechselnd, bis der Wecker klingelt. Am Ende sagt jeder: „Heute habe ich an dir gemocht, dass …“</p><div class="box" style="margin:14px 0">${timerHTML("nt",15)}</div>${c?cardHTML(c):`<div class="cardwrap"><div class="card static" style="--c:#1d2b4f"><div class="face back" style="position:relative;min-height:340px"><img src="${LOGO}" alt=""><div class="bn">Nähe-Runde</div></div></div></div>`}<div class="acts"><button class="btn c" onclick="window._nc=naeheDraw();renderNaehe();flipSoon()">${c?"Nächste Karte":"Erste Karte ziehen"}</button></div></div>`;
+}
+// ================= KARTENBOX =================
+let BX={deck:"sicherheit"};
+VIEWS.box=()=>{setTitle("Die Kartenbox");renderBox()};
+function renderBox(){
+  const keys=Object.keys(DECKS);
+  const cards=BX.deck==="ref"?[]:deck(BX.deck);
+  const body=BX.deck==="ref"?D.referenz.map(r=>`<div class="box" style="margin-bottom:12px"><h3 style="margin-bottom:8px;color:var(--coral)">${esc(r[0])}</h3><div class="prose small">${r[1]}</div></div>`).join(""):
+   `<div class="mini">${cards.map((c,i)=>{const d=DECKS[c.deck];let t=c.txt||c.satz||c.vor||c.name;if(d.kind==="szene")t=c.name+": "+c.szene;return `<div class="minic" style="--c:${d.color}" onclick="boxOpen(${i})"><div class="typ">${d.kind==="persp"?TYP[c.t]:d.name} ${c.own?'<span class="own">eigene</span>':c.pack==="eltern"?'<span class="own">Eltern</span>':""}</div>${d.kind==="persp"?t:esc(t)}</div>`}).join("")}</div>`;
+  app().innerHTML=`<div class="tabs">${keys.map(k=>`<button class="tab ${BX.deck===k?"on":""}" onclick="BX.deck='${k}';renderBox()">${esc(DECKS[k].name)}</button>`).join("")}<button class="tab ${BX.deck==="ref"?"on":""}" onclick="BX.deck='ref';renderBox()">Spickzettel</button></div>${BX.deck!=="ref"?`<div class="row" style="margin-bottom:12px"><button class="btn s c" onclick="boxDraw()">Zufällige Karte ziehen</button><span class="small mut">${cards.length} Karten aktiv</span></div>`:""}${body}`;
+}
+function boxOpen(i){const c=deck(BX.deck)[i];modal(cardHTML(c,{static:true})+`<div class="row" style="justify-content:center"><button class="btn" onclick="closeModal()">Schließen</button></div>`)}
+function boxDraw(){const c=draw(BX.deck);if(!c)return;modal(cardHTML(c)+`<div class="row" style="justify-content:center"><button class="btn c" onclick="boxDraw()">Noch eine</button><button class="btn l" onclick="closeModal()">Schließen</button></div>`);flipSoon()}
+// ================= ERWEITERUNG =================
+VIEWS.erweiterung=()=>{setTitle("Eigene Karten und Pakete");renderExt()};
+const FIELDS={persp:[["t","Kartensorte","sel"],["txt","Text","area"]],muster:[["name","Name des Musters"],["zeigt","So zeigt es sich","area"],["unter","Darunter kann liegen"],["aus","Erster Ausstieg"]],szene:[["name","Namen des Paares"],["szene","Die Szene","area"],["loes","Lösungsidee (Muster)"]],kamera:[["satz","Der Satz","area"],["kd","Kamera oder Kopf?","kd"],["hin","Auflösung"]],ueb:[["vor","Der Vorwurf"],["bsp","Beispielübersetzung","area"]],woche:[["name","Titel"],["txt","Aufgabe","area"]],simple:[["name","Titel (optional)"],["txt","Text","area"]]};
+let EX={deck:"sicherheit",pack:"eigene"};
+function renderExt(){
+  const packs=allPacks();
+  const kind=DECKS[EX.deck].kind;
+  const form=FIELDS[kind].map(f=>`<div class="lbl" style="margin-top:10px">${f[1]}</div>`+(f[2]==="sel"?`<select id="f_${f[0]}">${Object.entries(TYP).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select>`:f[2]==="kd"?`<select id="f_kd"><option value="K">Kamera (Beobachtung)</option><option value="D">Kopf (Deutung)</option></select>`:f[2]==="area"?`<textarea id="f_${f[0]}"></textarea>`:`<input id="f_${f[0]}">`)).join("");
+  const own=S.custom;
+  app().innerHTML=`<div class="stand" style="margin-top:0;align-items:start"><div class="box"><h2 style="margin-bottom:6px">Neue Karte</h2><p class="small mut">Gute eigene Fragen sind offen, konkret und freundlich. Statt „Warum machst du nie …?“ lieber „Was würde dir helfen, öfter …?“</p>
+  <div class="lbl" style="margin-top:12px">Stapel</div><select id="fd" onchange="EX.deck=this.value;renderExt()">${Object.keys(DECKS).map(k=>`<option value="${k}" ${EX.deck===k?"selected":""}>${esc(DECKS[k].name)}</option>`).join("")}</select>
+  <div class="lbl" style="margin-top:10px">Paket</div><select id="fp" onchange="EX.pack=this.value">${[{id:"eigene",name:"Eigene Karten"}].concat(S.userPacks).map(p=>`<option value="${esc(p.id)}" ${EX.pack===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select>
+  ${form}<div class="row" style="margin-top:14px"><button class="btn c" onclick="addCard()">Karte hinzufügen</button><button class="btn l s" onclick="newPack()">Neues Paket anlegen</button></div></div>
+  <div class="box"><h2 style="margin-bottom:6px">Pakete</h2><p class="small mut">Schaltet Erweiterungen an oder aus. Ausgeschaltete Karten tauchen in keinem Spiel auf.</p>${packs.map(p=>{const n=p.id==="eltern"?D.eltern.length:p.id==="basis"?"":S.custom.filter(c=>(c.pack||"eigene")===p.id).length;return `<div class="pack"><div class="n"><b>${esc(p.name)}</b><span class="small mut">${esc(p.desc||"")} ${n!==""?n+(n===1?" Karte":" Karten"):""}</span></div>${p.fixed?`<span class="small mut">immer an</span>`:`<button class="sw ${packOn(p.id)?"on":""}" onclick="S.packsOff['${esc(p.id)}']=packOn('${esc(p.id)}');save();renderExt()" aria-label="umschalten"></button>`}${S.userPacks.some(u=>u.id===p.id)?`<button class="btn s l" onclick="delPack('${esc(p.id)}')">Löschen</button>`:""}</div>`}).join("")}
+  <h3 style="margin:16px 0 6px">Teilen und sichern</h3><p class="small mut">Exportiert eure eigenen Karten als Datei. Andere Paare können sie hier importieren. So lassen sich auch neue Themenpakete verteilen.</p><div class="row" style="margin-top:8px"><button class="btn s" onclick="exportPack()">Exportieren</button><label class="btn s l">Importieren<input type="file" accept=".json,application/json" style="display:none" onchange="importPack(this.files[0])"></label></div><div id="exmsg" class="small" style="margin-top:8px"></div></div></div>
+  <div class="box" style="margin-top:14px"><h2 style="margin-bottom:10px">Eure eigenen Karten (${own.length})</h2>${own.length?`<div class="mini">${own.map((c,i)=>{const d=DECKS[c.deck];return `<div class="minic" style="--c:${d.color};cursor:default"><div class="typ">${esc(d.name)} · ${esc((allPacks().find(p=>p.id===(c.pack||"eigene"))||{}).name||"")}</div>${d.kind==="persp"?c.txt:esc(c.txt||c.satz||c.vor||c.name)}<div class="row" style="margin-top:8px"><button class="btn s l" onclick="S.custom.splice(${i},1);save();renderExt()">Löschen</button></div></div>`}).join("")}</div>`:`<p class="small mut">Noch keine. Schreibt eure erste Karte links.</p>`}</div>`;
+}
+function addCard(){
+  const kind=DECKS[EX.deck].kind;const c={deck:EX.deck,pack:EX.pack,id:uid()};
+  for(const f of FIELDS[kind]){const v=($("#f_"+f[0])||{}).value||"";c[f[0]]=v.trim().slice(0,600)}
+  const main=c.txt||c.satz||c.vor||c.name;if(!main){alert("Bitte zuerst einen Text eingeben.");return}
+  if(kind==="persp")c.txt=esc(c.txt);
+  S.custom.push(c);save();renderExt();
+}
+function newPack(){const n=prompt("Name des neuen Pakets, zum Beispiel „Fernbeziehung“:");if(!n)return;const id="p_"+uid();S.userPacks.push({id,name:n.slice(0,60),desc:"Eigenes Paket"});EX.pack=id;save();renderExt()}
+function delPack(id){if(!confirm("Paket und alle seine Karten löschen?"))return;S.userPacks=S.userPacks.filter(p=>p.id!==id);S.custom=S.custom.filter(c=>c.pack!==id);if(EX.pack===id)EX.pack="eigene";save();renderExt()}
+async function exportPack(){
+  const data=JSON.stringify({format:"beziehungsupdate-paket",version:1,packs:S.userPacks,cards:S.custom.map(({id,...c})=>c)},null,1);
+  const filename="beziehungsupdate-karten.json";let ok=false;
+  try{const dl=window.claude&&await claude.use("downloads");if(dl){await dl.save({filename,data});ok=true}}catch(e){}
+  if(!ok){try{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=filename;document.body.appendChild(a);a.click();a.remove();ok=true}catch(e){}}
+  $("#exmsg").textContent=ok?"Datei bereitgestellt.":"Der Download hat nicht geklappt.";
+}
+function importPack(file){
+  if(!file)return;const r=new FileReader();
+  r.onload=()=>{try{const j=JSON.parse(r.result);if(j.format!=="beziehungsupdate-paket"||!Array.isArray(j.cards))throw 0;
+    const map={};(j.packs||[]).forEach(p=>{if(!p||!p.name)return;let ex=S.userPacks.find(u=>u.name===p.name);if(!ex){ex={id:"p_"+uid(),name:String(p.name).slice(0,60),desc:String(p.desc||"Importiertes Paket").slice(0,120)};S.userPacks.push(ex)}map[p.id]=ex.id});
+    let n=0;j.cards.forEach(c=>{if(!c||!DECKS[c.deck])return;const k=DECKS[c.deck].kind;const o={deck:c.deck,pack:map[c.pack]||"eigene",id:uid()};FIELDS[k].forEach(f=>o[f[0]]=String(c[f[0]]??"").slice(0,600));if(k==="persp"){if(!TYP[o.t])o.t="F";o.txt=o.txt.replace(/<(?!\/?b>)[^>]*>/gi,"")}
+      if(!S.custom.some(x=>x.deck===o.deck&&(x.txt||x.satz||x.vor||x.name)===(o.txt||o.satz||o.vor||o.name))){S.custom.push(o);n++}});
+    save();renderExt();$("#exmsg").textContent=n+" Karten importiert."}catch(e){$("#exmsg").textContent="Die Datei ist kein gültiges Kartenpaket."}};
+  r.readAsText(file);
+}
+// ================= WIE GUT KENNST DU MICH =================
+let QZ=null;
+VIEWS.quiz=()=>{setTitle("Wie gut kennst du mich?");QZ={score:0,n:0,who:"A"};quizNext()};
+function quizNext(){QZ.q=draw("kennen");QZ.ans="";QZ.guess="";QZ.step=0;renderQuiz()}
+function renderQuiz(){
+  const a=QZ.who,b=a==="A"?"B":"A",q=QZ.q;
+  if(!q){app().innerHTML="<p>Keine Fragen aktiv.</p>";return}
+  const qh=`<div class="box" style="text-align:center;margin-bottom:12px"><div class="lbl">Frage über ${N(a)}</div><p style="font-family:Fraunces;font-size:24px;line-height:1.3">${esc(q.txt)}</p></div>`;let h="";
+  if(QZ.step===0)h=qh+`<div class="hint">${N(b)} schaut weg. ${N(a)} schreibt die eigene Antwort auf.</div><textarea id="qa" placeholder="Meine Antwort"></textarea><div class="acts" style="margin-top:10px"><button class="btn c" onclick="QZ.ans=$('#qa').value.trim()||'(keine Antwort)';QZ.step=1;renderQuiz()">Verdeckt speichern</button><button class="btn l" onclick="quizNext()">Andere Frage</button></div>`;
+  if(QZ.step===1)h=qh+`<div class="hint">Jetzt ${N(b)}: Was hat ${N(a)} wohl geantwortet?</div><textarea id="qg" placeholder="Mein Tipp"></textarea><div class="acts" style="margin-top:10px"><button class="btn c" onclick="QZ.guess=$('#qg').value.trim()||'(kein Tipp)';QZ.step=2;renderQuiz()">Aufdecken</button></div>`;
+  if(QZ.step===2)h=qh+`<div class="vote"><div class="box"><div class="lbl">${N(a)} sagt</div><p>${esc(QZ.ans)}</p></div><div class="box"><div class="lbl">${N(b)} tippt</div><p>${esc(QZ.guess)}</p></div></div><p class="small mut" style="text-align:center">${N(a)} entscheidet.</p><div class="acts" style="margin-top:8px"><button class="btn c" onclick="quizRes(1)">Treffer</button><button class="btn" onclick="quizRes(.5)">Nah dran</button><button class="btn l" onclick="quizRes(0)">Daneben</button></div>`;
+  if(QZ.step===3)h=qh+`<div class="hint">${QZ.last===1?`Treffer. ${N(a)} erzählt trotzdem kurz, was dahintersteckt.`:`<b>Erzähl mir mehr.</b> ${N(b)} stellt zwei echte Nachfragen. Ein Fehltipp ist eine Einladung, kein Versagen.`}</div><div class="acts"><button class="btn c" onclick="QZ.who=QZ.who==='A'?'B':'A';quizNext()">Nächste Frage über ${N(b)}</button></div>`;
+  app().innerHTML=`<div style="max-width:640px;margin:0 auto">${h}<p class="small mut" style="text-align:center;margin-top:14px">Gemeinsame Punkte: ${QZ.score.toLocaleString("de-DE")} aus ${QZ.n} Fragen</p></div>`;
+}
+function quizRes(v){QZ.score+=v;QZ.n++;QZ.last=v;if(v===1)stat("treffer");QZ.step=3;renderQuiz()}
+// ================= FÜNF-MINUTEN-ABEND =================
+let FV=null;
+VIEWS.fuenf=()=>{setTitle("Der Fünf-Minuten-Abend");FV={i:0};renderFuenf()};
+function renderFuenf(){
+  const i=FV.i;let h="";
+  if(i===0)h=`<h2>Fünf Minuten für euch</h2><p>Eine gute Nachricht von jedem, eine leichte Karte, ein Dank. Startet den Wecker oben und klickt euch durch.</p>`;
+  if(i===1||i===2){const p=i===1?"A":"B",o=i===1?"B":"A";FV["g"+i]=FV["g"+i]||draw("gute");h=`<div class="lbl">Gute Nachricht von ${N(p)}</div>${FV["g"+i]?cardHTML(FV["g"+i],{static:true}):""}<div class="hint">${N(o)} reagiert als Mitfreuer: sichtbar freuen und echte Nachfragen. Wie war das genau? Wie hast du dich gefühlt? Was bedeutet dir das?</div>`}
+  if(i===3){FV.l=FV.l||draw(["neuland","beruehrung","kennen","geschichte"][Math.random()*4|0],c=>c.typ!=="Diese Woche"&&c.typ!=="Traum im Konflikt");h=`<div class="lbl">Eine leichte Karte</div>${FV.l?cardHTML(FV.l,{static:true}):""}<div class="row" style="justify-content:center"><button class="btn s l" onclick="FV.l=null;renderFuenf()">Andere Karte</button></div>`}
+  if(i===4)h=`<h2>Ein Dank</h2><p style="font-family:Fraunces;font-style:italic;font-size:22px;margin:10px 0">„Danke, dass du heute …“</p><p class="small mut">Konkret wirkt mehr als allgemein. Das Gegenüber sagt nur: „Gern.“</p><div class="row" style="margin-top:12px"><button class="btn c" onclick="stat('fuenf');go('home')">Fertig für heute</button></div>`;
+  app().innerHTML=`<div style="max-width:560px;margin:0 auto"><div class="box" style="margin-bottom:12px">${timerHTML("ft",5)}</div><div class="steps">${[0,1,2,3,4].map(k=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div><div class="box">${h}</div><div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn l" ${i===0?"disabled":""} onclick="FV.i--;renderFuenf()">Zurück</button>${i<4?`<button class="btn" onclick="FV.i++;renderFuenf()">Weiter</button>`:""}</div></div>`;
+}
+// ================= SPAZIERGANG =================
+let WK=null;
+VIEWS.walk=()=>{setTitle("Der Spaziergang");WK={c:null,auto:true};renderWalk()};
+function walkDraw(){const pool=["kennen","geschichte","gute"].concat(D.persp.map(p=>p.key));for(let t=0;t<10;t++){const k=pool[Math.random()*pool.length|0];const c=draw(k,c=>(!c.t||c.t==="F")&&c.typ!=="Traum im Konflikt");if(c)return c}return null}
+function plain(c){return ((c.name?c.name+". ":"")+(c.txt||"")).replace(/<[^>]+>/g,"").replace(/&[a-z#0-9]+;/gi," ")}
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="de-DE";u.rate=.95;const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith("de"));if(v)u.voice=v;speechSynthesis.speak(u)}catch(e){}}
+function renderWalk(){
+  const c=WK.c,can=("speechSynthesis" in window);
+  app().innerHTML=`<div style="max-width:560px;margin:0 auto;text-align:center"><p class="mut">Nebeneinander zu gehen macht ernste Themen für viele leichter, weil man sich nicht die ganze Zeit anschaut. Die App zieht Fragekarten und liest sie vor${can?"":". Auf diesem Gerät gibt es leider keine Sprachausgabe"}.</p>${c?cardHTML(c,{static:true}):""}<div class="acts" style="margin-top:12px"><button class="btn c" onclick="WK.c=walkDraw();renderWalk();if(WK.auto&&WK.c)speak(plain(WK.c))">${c?"Nächste Frage":"Erste Frage"}</button>${c&&can?`<button class="btn l" onclick="speak(plain(WK.c))">Noch mal vorlesen</button>`:""}</div>${can?`<label class="row small" style="justify-content:center;margin-top:12px"><input type="checkbox" style="width:auto" ${WK.auto?"checked":""} onchange="WK.auto=this.checked"> Automatisch vorlesen</label>`:""}<p class="small mut" style="margin-top:12px">Wer antwortet, bestimmt das Tempo. Schweigen beim Gehen ist erlaubt.</p></div>`;
+}
+// ================= STRESSGESPRÄCH =================
+let ST=null;
+const NEEDS=["Einfach zuhören","Ablenkung","Praktische Hilfe","Eine Umarmung","Zeit für mich","Gemeinsam einen Plan machen"];
+VIEWS.stress=()=>{setTitle("Das Stressgespräch");ST={i:0,first:"A",need:{}};renderStress()};
+function renderStress(){
+  const i=ST.i,f=ST.first,s2=f==="A"?"B":"A",sp=i<=2?f:s2,zu=sp==="A"?"B":"A";let h="";
+  if(i===0)h=`<h2>Wir zwei gegen den Rest</h2><p>Jeder erzählt etwa zehn Minuten von einer Belastung außerhalb eurer Beziehung. Das Gegenüber fängt sie mit auf.</p><div style="margin:12px 0">${D.stresshinweise.map(x=>`<p class="small" style="margin-bottom:6px">${esc(x)}</p>`).join("")}</div><div class="lbl">Wer beginnt?</div><div class="row"><button class="tab ${f==="A"?"on":""}" onclick="ST.first='A';renderStress()">${N("A")}</button><button class="tab ${f==="B"?"on":""}" onclick="ST.first='B';renderStress()">${N("B")}</button></div>`;
+  if(i===1||i===3)h=`<div class="lbl">${N(sp)} erzählt</div><h2>Was belastet dich gerade?</h2>${timerHTML("st",10)}<div class="vote"><div class="box"><div class="lbl">${N(sp)}</div><p class="small">Was ist passiert? Was daran ist am schwersten? Was befürchtest du?</p></div><div class="box"><div class="lbl">${N(zu)}</div><p class="small">„Das klingt anstrengend.“ „Was hat dich am meisten getroffen?“ „Ich bin auf deiner Seite.“ Ratschläge nur, wenn danach gefragt wird.</p></div></div>`;
+  if(i===2||i===4)h=`<div class="lbl">${N(sp)}</div><h2>Was brauchst du jetzt von mir?</h2><div class="grid2" style="margin-top:12px">${NEEDS.map((n,k)=>`<button class="pickc ${ST.need[sp]===k?"sel":""}" onclick="ST.need['${sp}']=${k};renderStress()">${n}</button>`).join("")}</div>${ST.need[sp]!=null?`<div class="hint">${N(zu)} gibt genau das, so gut es geht. Wer nicht weiß wie, fragt nach.</div>`:""}`;
+  if(i===5)h=`<h2>Zum Schluss</h2><p>Jeder fragt das Gegenüber: „Was kann ich diese Woche konkret für dich tun?“</p><textarea id="sv" style="margin-top:10px" placeholder="Was wir uns diese Woche abnehmen …"></textarea><div class="row" style="margin-top:12px"><button class="btn c" onclick="stressDone()">Fertig</button></div>`;
+  app().innerHTML=`<div style="max-width:700px;margin:0 auto"><div class="steps">${[0,1,2,3,4,5].map(k=>`<i class="${k<=i?"on":""}"></i>`).join("")}</div><div class="box">${h}</div><div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn l" ${i===0?"disabled":""} onclick="stopTimer();ST.i--;renderStress()">Zurück</button>${i<5?`<button class="btn" onclick="stopTimer();ST.i++;renderStress()">Weiter</button>`:""}</div></div>`;
+}
+function stressDone(){const t=$("#sv").value.trim();if(t)S.vereinbarungen.push({txt:"Stress: "+t,date:new Date().toLocaleDateString("de-DE")});stat("stress");go("home")}
+// ================= SAISON =================
+VIEWS.saison=()=>{setTitle("Die Saison");renderSaison()};
+function renderSaison(){
+  if(!S.saison){app().innerHTML=`<div class="box" style="max-width:640px;margin:0 auto"><h2 style="margin-bottom:8px">Eine Saison: sechs Wochen</h2><p>Jede Woche hat ein Thema aus dem Buch, einen Spielvorschlag, drei eigene Fragen und einen Wenn-dann-Plan. Die nächste Woche öffnet sich, wenn ihr die aktuelle abschließt. Wann das ist, entscheidet ihr.</p><p class="small mut" style="margin:10px 0 14px">Es gibt keine Strafen für Pausen. Wer eine Woche auslässt, macht einfach weiter.</p><button class="btn c" onclick="S.saison={start:new Date().toLocaleDateString('de-DE'),done:{},plans:{}};save();renderSaison()">Saison starten</button></div>`;return}
+  const cur=Object.keys(S.saison.done).length;
+  const wk=D.saison.map((w,i)=>{
+    if(i<cur)return `<div class="box sz done"><div class="lbl">Woche ${i+1} · geschafft am ${esc(S.saison.done[i])}</div><h3>${esc(w[0])}</h3>${S.saison.plans[i]?`<p class="small mut">Plan: ${esc(S.saison.plans[i])}</p>`:""}</div>`;
+    if(i>cur)return `<div class="box sz lock"><div class="lbl">Woche ${i+1}</div><h3>${esc(w[0])}</h3><p class="small mut">Öffnet sich nach Woche ${i}.</p></div>`;
+    return `<div class="box sz now"><div class="lbl">Woche ${i+1} · ${esc(w[1])}</div><h2>${esc(w[0])}</h2><p style="margin:6px 0 10px">${esc(w[2])}</p><div class="row" style="margin-bottom:12px"><button class="btn s c" onclick="go('${w[3]}')">Spielvorschlag: ${esc(w[4])}</button>${i===0||i===5?`<button class="btn s l" onclick="go('check')">Beziehungscheck</button>`:""}</div><div class="lbl">Fragen der Woche</div>${w[5].map(q=>`<p class="small" style="margin-bottom:5px">${esc(q)}</p>`).join("")}<div class="lbl" style="margin-top:12px">Euer Wenn-dann-Plan für diese Woche</div><input id="szp" value="${esc(S.saison.plans[i]||"")}" placeholder="Wenn …, dann …"><div class="row" style="margin-top:12px"><button class="btn" onclick="S.saison.plans[${i}]=$('#szp').value.trim();S.saison.done[${i}]=new Date().toLocaleDateString('de-DE');save();renderSaison()">Woche abschließen</button></div></div>`;
+  }).join("");
+  const fin=cur>=6?`<div class="box" style="margin-bottom:12px"><h2>Saison geschafft</h2><p>Sechs Wochen drangeblieben. Schaut euch eure Checks im Verlauf an und schreibt euch den 12-Monats-Brief aus der Druckversion.</p><div class="row" style="margin-top:10px"><button class="btn c" onclick="if(confirm('Neue Saison starten? Die alte wird gelöscht.')){S.saison=null;save();renderSaison()}">Neue Saison</button></div></div>`:"";
+  app().innerHTML=`<div style="max-width:720px;margin:0 auto">${fin}<p class="small mut" style="margin-bottom:10px">Gestartet am ${esc(S.saison.start)}</p>${wk}</div>`;
+}
+// ================= BINGO =================
+VIEWS.bingo=()=>{setTitle("Bewunderungs-Bingo");if(!S.bingo){S.bingo={start:new Date().toLocaleDateString("de-DE"),A:[],B:[],lines:{}};save()}window._bp=window._bp||"A";renderBingo()};
+const LINES=[[0,1,2,3],[4,5,6,7],[8,9,10,11],[12,13,14,15],[0,4,8,12],[1,5,9,13],[2,6,10,14],[3,7,11,15],[0,5,10,15],[3,6,9,12]];
+function renderBingo(){
+  const p=window._bp,o=p==="A"?"B":"A",m=S.bingo[p];
+  const full=LINES.filter(l=>l.every(i=>m.includes(i))).length;
+  app().innerHTML=`<div style="max-width:620px;margin:0 auto"><p class="mut small" style="margin-bottom:10px">Jeder hat ein eigenes Feld und markiert im Lauf der Woche, was er beim Gegenüber bemerkt. Wer bewusst nach Gutem sucht, findet mehr davon. Gestartet am ${esc(S.bingo.start)}.</p>
+  <div class="tabs"><button class="tab ${p==="A"?"on":""}" onclick="window._bp='A';renderBingo()">Feld von ${N("A")}</button><button class="tab ${p==="B"?"on":""}" onclick="window._bp='B';renderBingo()">Feld von ${N("B")}</button></div>
+  <div class="lbl">${N(o)} …</div><div class="bingo">${D.bingo.map((t,i)=>`<button class="bf ${m.includes(i)?"on":""}" onclick="bingoT(${i})">${esc(t)}</button>`).join("")}</div>
+  <p style="margin-top:10px;font-weight:700">${full?`Bingo! ${full} ${full===1?"Reihe":"Reihen"} voll.`:`${m.length} von 16 Feldern markiert.`}</p>
+  <div class="row" style="margin-top:12px"><button class="btn c" onclick="bingoAus()">Gemeinsam auswerten</button><button class="btn l" onclick="if(confirm('Neue Woche beginnen? Die Markierungen werden gelöscht.')){S.bingo=null;save();VIEWS.bingo()}">Neue Woche</button></div></div>`;
+}
+function bingoT(i){const p=window._bp,m=S.bingo[p];const k=m.indexOf(i);if(k>=0)m.splice(k,1);else m.push(i);const full=LINES.some(l=>l.every(j=>m.includes(j)));if(full&&!S.bingo.lines[p]){S.bingo.lines[p]=1;stat("bingo")}save();renderBingo()}
+function bingoAus(){const rows=["A","B"].map(p=>{const o=p==="A"?"B":"A";return `<h3 style="margin:10px 0 6px">${N(p)} hat bei ${N(o)} bemerkt</h3>`+(S.bingo[p].length?S.bingo[p].map(i=>`<p class="small" style="margin-bottom:4px">… ${esc(D.bingo[i])}</p>`).join(""):`<p class="small mut">Noch nichts markiert.</p>`)}).join("");modal(`<h2>Auswertung</h2><p class="small mut">Zu jedem Feld erzählt ihr kurz das Beispiel. Das Gegenüber sagt nur Danke.</p>${rows}<div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal()">Schließen</button></div>`)}
+// ================= CHECK =================
+VIEWS.check=()=>{setTitle("Der Beziehungscheck");window._cv={A:[3,3,3,3],B:[3,3,3,3]};renderCheck()};
+function renderCheck(){
+  const v=window._cv;
+  const form=["A","B"].map(p=>`<div class="box"><div class="lbl">${N(p)}</div>${D.check.map((q,i)=>`<p class="small" style="margin-top:8px">${esc(q)}</p><div class="row" style="flex-wrap:nowrap"><span class="small mut">0</span><input type="range" min="0" max="6" value="${v[p][i]}" oninput="window._cv['${p}'][${i}]=+this.value;this.nextElementSibling.nextElementSibling.textContent=this.value" style="padding:0;border:0"><span class="small mut">6</span><b class="cv">${v[p][i]}</b></div>`).join("")}</div>`).join("");
+  const hist=S.checks||[];
+  let chart="";
+  if(hist.length){const W=560,H=160,n=hist.length,x=i=>n===1?W/2:30+i*(W-60)/(n-1),y=val=>H-20-val/6*(H-40);
+    const line=p=>hist.map((h,i)=>`${i?"L":"M"}${x(i)},${y(h[p].reduce((a,b)=>a+b,0)/4)}`).join("");
+    chart=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;background:var(--surface);border-radius:16px;border:1px solid var(--line)"><line x1="20" x2="${W-20}" y1="${y(3)}" y2="${y(3)}" stroke="#eee"/><path d="${line("A")}" fill="none" stroke="#e8604c" stroke-width="3"/><path d="${line("B")}" fill="none" stroke="#1d2b4f" stroke-width="3"/>${hist.map((h,i)=>`<circle cx="${x(i)}" cy="${y(h.A.reduce((a,b)=>a+b,0)/4)}" r="4" fill="#e8604c"/><circle cx="${x(i)}" cy="${y(h.B.reduce((a,b)=>a+b,0)/4)}" r="4" fill="#1d2b4f"/><text x="${x(i)}" y="${H-4}" text-anchor="middle" style="font:11px Jakarta;fill:#888">${esc(h.date)}</text>`).join("")}</svg><p class="small"><span style="color:#e8604c;font-weight:800">${N("A")}</span> und <b>${N("B")}</b>, Durchschnitt der vier Fragen von 0 bis 6.</p>`;
+    const last=hist[hist.length-1];let gi=0,gd=-1;D.check.forEach((q,i)=>{const d=Math.abs(last.A[i]-last.B[i]);if(d>gd){gd=d;gi=i}});
+    chart+=gd>=2?`<div class="hint">Beim letzten Check lagt ihr hier am weitesten auseinander: <b>${esc(D.check[gi])}</b> Erzählt euch gegenseitig, wie ihr zu eurer Zahl gekommen seid. Neugierig, ohne zu verteidigen.</div>`:"";}
+  app().innerHTML=`<div style="max-width:760px;margin:0 auto"><p class="mut small" style="margin-bottom:12px">Jeder schiebt seine Regler für sich, am besten ohne beim Gegenüber zu schauen. 0 heißt gar nicht, 6 heißt sehr. Die Fragen sind an kurze Zufriedenheitsfragebögen aus der Paarforschung angelehnt. Sie sind kein Test und keine Diagnose. Sie machen eine Entwicklung sichtbar.</p><div class="vote" style="align-items:start">${form}</div><div class="row"><button class="btn c" onclick="saveCheck()">Check speichern</button></div>${hist.length?`<h3 style="margin:22px 0 8px">Euer Verlauf</h3>${chart}`:""}<p class="small mut" style="margin-top:14px">Bleiben die Werte über längere Zeit niedrig, ist eine Paarberatung eine gute Idee. Auch das ist Beziehungspflege.</p></div>`;
+}
+function saveCheck(){S.checks=S.checks||[];S.checks.push({date:new Date().toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}),A:window._cv.A.slice(),B:window._cv.B.slice()});save();renderCheck();window.scrollTo(0,document.body.scrollHeight)}
+// ================= ANLEITUNG =================
+VIEWS.anleitung=()=>{setTitle("Anleitung");app().innerHTML=`<div class="box prose" style="max-width:760px;margin:0 auto">${D.anleitung}</div>`};
+function route(){const h=location.hash.replace("#","");const m=h.match(/^kapitel-(\d+)$/);if(m)go("kapitel",+m[1]);else if(h==="kapitel")go("kapitel");else if(h&&VIEWS[h]&&h!=="home")go(h);else go("home")}
+window.addEventListener("hashchange",route);route();
+</script>
+</body>
+</html>
