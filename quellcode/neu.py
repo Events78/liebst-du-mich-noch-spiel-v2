@@ -212,3 +212,62 @@ KAPITEL = [
  ("Danach", "Rückblick und was bleibt.", ["geschichte"], "check", "Beziehungscheck"),
  ("Euer Gespräch beginnt hier", "Den ersten Schritt gemeinsam gehen.", ["kennen","gute","sicherheit"], "abend", "Spielweise wählen"),
 ]
+
+# Frage des Tages: beide beantworten dieselbe Frage über sich selbst
+TAGESFRAGEN = [
+ "Was war heute dein schönster Moment?",
+ "Worüber hast du heute gelacht?",
+ "Was hat dich heute Kraft gekostet?",
+ "Wofür bist du heute dankbar?",
+ "Woran hast du heute zum ersten Mal gedacht, als du aufgewacht bist?",
+ "Was würdest du heute gern noch erleben?",
+ "Welcher Gedanke hat dich heute begleitet?",
+ "Was hast du heute über dich gelernt?",
+ "Wann hast du heute an mich gedacht?",
+ "Was hätte deinen Tag heute ein bisschen besser gemacht?",
+ "Welches Gefühl war heute am stärksten?",
+ "Worauf freust du dich morgen?",
+ "Was hast du heute für dich getan?",
+ "Was hat dich heute überrascht?",
+ "Welcher Mensch hat dir heute gutgetan?",
+ "Was möchtest du heute Abend auf keinen Fall mehr tun?",
+ "Welches Lied passt zu deinem Tag?",
+ "Was war heute anstrengender, als es aussah?",
+ "Wenn heute eine Farbe wäre, welche?",
+ "Was würdest du heute gern loswerden?",
+ "Welche kleine Sache von mir hat dich diese Woche gefreut?",
+ "Was wünschst du dir für unser nächstes Wochenende?",
+ "Wo warst du heute ganz bei dir?",
+ "Was hat dich heute geärgert, und was steckte darunter?",
+ "Welche Erinnerung an uns ist dir heute eingefallen?",
+ "Was würdest du heute gern von mir hören?",
+ "Worauf bist du heute ein kleines bisschen stolz?",
+ "Was brauchst du heute Abend am meisten: Ruhe, Nähe, Ablenkung oder Gespräch?",
+ "Welche Frage würdest du mir gern mal stellen?",
+ "Was hat dich heute zum Nachdenken gebracht?",
+ "Wie voll ist dein Akku gerade, von 0 bis 10, und warum?",
+ "Was ist heute besser gelaufen als gedacht?",
+ "Welche Gewohnheit von uns magst du gerade besonders?",
+ "Was würdest du heute gern mit mir teilen, das bisher keinen Platz hatte?",
+ "Was hat dich heute an deine Kindheit erinnert?",
+ "Wenn du heute einen Wunsch frei hättest, für uns beide?",
+ "Was möchtest du diese Woche unbedingt noch schaffen?",
+ "Wobei könnte ich dir diese Woche helfen?",
+ "Welcher Moment heute war ganz still und gut?",
+ "Was hat dich heute berührt?",
+]
+
+# Seminar: Stimmungsfragen für die Skala 0 bis 6
+SEMINAR_SKALA = [
+ "Wie leicht fällt es euch, schwierige Themen anzusprechen?",
+ "Wie gut gelingt euch die Reparatur nach einem Streit?",
+ "Wie viel Zeit nur für euch zwei hattet ihr im letzten Monat?",
+ "Wie gut kennt ihr die Muster, in die ihr rutscht?",
+ "Wie sicher fühlt ihr euch, beim Gegenüber ehrlich zu sein?",
+]
+SEMINAR_OFFEN = [
+ "Welcher Satz bringt euch im Streit wieder runter?",
+ "Was ist ein kleines Ritual, das euch guttut?",
+ "Woran merkt ihr, dass ihr in eure Schleife rutscht?",
+ "Was hat euch heute im Seminar überrascht?",
+]

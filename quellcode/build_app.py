@@ -33,6 +33,14 @@ ANLEITUNG = """
 <p>„Wie gut kennst du mich?“ ist ein Ratespiel mit verdeckten Antworten. Der Fünf-Minuten-Abend passt in jeden Alltag. Beim Spaziergang liest die App die Karten vor. Das Stressgespräch hilft, Belastungen von außen gemeinsam aufzufangen.</p>
 <h3>Dranbleiben</h3>
 <p>Die Saison führt euch sechs Wochen lang durch Themen aus dem Buch, jede Woche mit einem Wenn-dann-Plan. Beim Bewunderungs-Bingo sammelt jeder, was er beim Gegenüber Gutes bemerkt. Der Beziehungscheck zeigt mit vier Fragen euren Verlauf. Abzeichen auf der Startseite markieren, was ihr geschafft habt. Es gibt keine Strafen für Pausen.</p>
+<h3>Zu zweit auf zwei Handys</h3>
+<p>Ein Handy lädt ein, das andere scannt den QR-Code oder tippt den Code ein. Danach wählt einer eine Runde: Wie gut kennst du mich?, gleiche Frage, Kamera oder Kopf, Muster-Selbstblick oder eine gemeinsame Einschätzung von 0 bis 6. Jeder antwortet auf dem eigenen Gerät, aufgedeckt wird erst, wenn beide fertig sind.</p>
+<h3>Frage des Tages</h3>
+<p>Ihr verbindet eure Handys einmal über einen Paarcode. Danach gibt es jeden Tag dieselbe Frage für euch beide. Jeder antwortet, wann es passt, und schickt seine Antwort als Link per Messenger. Der Link ist mit eurem Paarcode verschlüsselt. Die Antwort des Gegenübers wird erst sichtbar, wenn du selbst geantwortet hast. Eine tägliche Kalendererinnerung lässt sich in den Einstellungen herunterladen.</p>
+<h3>Seminarmodus</h3>
+<p>Für Paarseminare und Workshops. Die Leitung öffnet den Seminarmodus am Laptop mit Beamer, die Teilnehmenden scannen den QR-Code mit dem Handy. Es gibt Abstimmungen zu Kamera oder Kopf, fremden Paaren und dem eigenen Muster, Einschätzungen von 0 bis 6 mit Balkendiagramm und offene Fragen als anonyme Pinnwand. Einzelne Antworten kann die Leitung ausblenden. Es werden keine Namen übertragen und nichts gespeichert.</p>
+<h3>Datenschutz bei den Verbindungen</h3>
+<p>Zwei-Handy-Modus und Seminarmodus verbinden die Geräte direkt miteinander. Den ersten Kontakt stellt der kostenlose Vermittlungsdienst PeerJS her. Er sieht dabei die Internetadressen der Geräte, aber keine Inhalte. Die Inhalte laufen verschlüsselt direkt zwischen den Geräten, in manchen Netzen verschlüsselt über einen Weiterleitungsserver von PeerJS. Die Frage des Tages braucht gar keinen Dienst: Die Antworten reisen nur in euren eigenen Nachrichten.</p>
 <h3>Wenn es kracht</h3>
 <p>Der Notfallmodus führt in vier Schritten durch einen eskalierenden Streit: Pause mit Rückkehrzeit, mindestens zwanzig Minuten Beruhigung mit Atemhilfe, ein Satz zum Wiedereinstieg und die Entscheidung, wie es weitergeht. Dahinter steht die Forschung zur emotionalen Überflutung: Wer körperlich im Alarm ist, kann nicht zuhören.</p>
 <h3>Sicherheit</h3>
@@ -72,11 +80,11 @@ D = {
  "humor":[{"name":a,"txt":b} for a,b in HUMOR],
  "ereignis":[{"name":a,"txt":b} for a,b in EREIGNIS],
  "abschluss":ABSCHLUSS, "bingo":BINGO, "saison":SAISON, "check":CHECK, "stresshinweise":STRESS_HINWEISE,
- "repsaetze":REPSAETZE, "kapitel":KAPITEL,
+ "repsaetze":REPSAETZE, "tagesfragen":TAGESFRAGEN, "semskala":SEMINAR_SKALA, "semoffen":SEMINAR_OFFEN, "kapitel":KAPITEL,
  "regeln":REGELN, "reparatur":REPARATUR, "referenz":REFERENZ, "anleitung":ANLEITUNG,
 }
 js = json.dumps(D, ensure_ascii=False).replace("<", "\\u003c")
 t = open(os.path.join(HERE, "app_tpl.html")).read()
-t = t.replace("__FONTS__", fonts).replace("__CSS__", open(os.path.join(HERE, "style_v2.css")).read()).replace("__LOGO__", LOGO).replace("__DATA__", js)
+t = t.replace("__FONTS__", fonts).replace("__LIBS__", open(os.path.join(HERE,"lib","peerjs.min.js")).read()+"\n"+open(os.path.join(HERE,"lib","qrcode.js")).read()).replace("__NET__", open(os.path.join(HERE,"net_v2.js")).read()).replace("__CSS__", open(os.path.join(HERE, "style_v2.css")).read()).replace("__LOGO__", LOGO).replace("__DATA__", js)
 open(os.path.join(HERE, "..", "index.html"),"w").write(t)
 print("ok", len(t)//1024, "KB")

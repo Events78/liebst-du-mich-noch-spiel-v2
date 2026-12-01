@@ -13,6 +13,7 @@ __CSS__
 <div class="top"><img src="__LOGO__" alt=""><div class="tt" id="tt">Liebst du mich noch?</div><button id="themeBtn" class="noprint" title="Hell oder dunkel" aria-label="Hell oder dunkel"><svg width="16" height="16" viewBox="0 0 24 24" style="display:block"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" fill="currentColor"/></svg></button><button id="sosBtn" class="noprint sos">Es kracht</button><button id="homeBtn" class="noprint">Start</button></div>
 <main id="app"></main>
 <div id="ov"></div>
+<script>__LIBS__</script>
 <script>
 const LOGO="__LOGO__";
 const D=__DATA__;
@@ -91,7 +92,7 @@ function startTimer(id,min){stopTimer();let end=Date.now()+min*60000;_tt=setInte
 function stopTimer(){clearInterval(_tt)}
 // --- Navigation ---
 let view="home";
-function go(v,arg){stopTimer();closeModal();if(["gespraech","reparatur"].includes(v)&&!window._safeOK){safeGate(()=>go(v,arg));return}view=v;window.scrollTo(0,0);try{speechSynthesis.cancel()}catch(e){}(VIEWS[v]||VIEWS.home)(arg)}
+function go(v,arg){stopTimer();closeModal();if(!["zwei","seminar"].includes(v)&&typeof NET!=="undefined"&&NET.peer)netClose();if(["gespraech","reparatur"].includes(v)&&!window._safeOK){safeGate(()=>go(v,arg));return}view=v;window.scrollTo(0,0);try{speechSynthesis.cancel()}catch(e){}(VIEWS[v]||VIEWS.home)(arg)}
 function safeGate(next){window._safeNext=next;modal(`<div class="lbl">Kurz vorab</div><h2>Fühlt ihr euch beide sicher genug, offen zu sprechen?</h2><p>Sicher heißt: Niemand hat Angst vor Abwertung, Drohungen oder Gewalt, wenn er ehrlich ist.</p><div class="row" style="margin-top:16px"><button class="btn c" onclick="window._safeOK=true;closeModal();window._safeNext()">Ja, wir beide</button><button class="btn l" onclick="unsafe()">Nicht sicher</button></div>`)}
 function unsafe(){modal(`<h2>Gut, dass ihr ehrlich seid</h2><p>Für schwierige Gespräche braucht es Sicherheit. Ohne sie richtet ein Spiel mehr Schaden an, als es nützt.</p><div class="safe"><b>Wenn jemand Angst hat oder bedroht wird:</b> Notruf 110. Hilfetelefon Gewalt gegen Frauen 116 016. Hilfetelefon Gewalt an Männern 0800 1239900. Telefonseelsorge 0800 111 0 111. Alle kostenlos, die drei Hilfetelefone sind anonym.</div><p style="margin-top:12px">Wenn es eher um Unsicherheit als um Angst geht, kann eine Ehe-, Familien- und Lebensberatungsstelle euch begleiten. Für heute passt vielleicht etwas Leichtes.</p><div class="row" style="margin-top:14px"><button class="btn c" onclick="go('fuenf')">Fünf-Minuten-Abend</button><button class="btn l" onclick="go('home')">Zur Startseite</button></div>`)}
 $("#homeBtn").onclick=()=>{location.hash="";go("home")};$("#sosBtn").onclick=()=>go("notfall");$("#themeBtn").onclick=()=>{S.theme=document.documentElement.dataset.theme==="dark"?"light":"dark";save();applyTheme()};
@@ -112,6 +113,9 @@ VIEWS.home=()=>{
    ["stress","Das Stressgespräch","Belastung von außen gemeinsam auffangen.","#5b6bd6","☂"],
    ["reparatur","Reparatur","Fünf Schritte nach dem Streit.","#d4932b","⟲"],
    ["notfall","Es kracht gerade","Pause, Beruhigung, Wiedereinstieg.","#1d2b4f","!"],
+   ["zwei","Zu zweit auf zwei Handys","Wirklich verdeckt antworten, gleichzeitig aufdecken.","#ef6351","⇆"],
+   ["tag","Frage des Tages","Jeden Tag eine Frage, Antworten per Link.","#e09a2d","☀"],
+   ["seminar","Seminarmodus","Für Workshops: Beamer vorn, Handys im Raum.","#2a9d8f","▣"],
    ["saison","Die Saison","Sechs Wochen mit dem Buch.","#2a9d8f","◷"],
    ["bingo","Bewunderungs-Bingo","Das Gute beim Gegenüber sammeln.","#b88a2b","▦"],
    ["check","Der Beziehungscheck","Vier Fragen, euer Verlauf.","#3a95c9","◐"],
@@ -132,10 +136,11 @@ VIEWS.home=()=>{
    <button class="bigc g3" onclick="go('notfall')"><span class="ico">!</span><span class="k">Jetzt</span><h3>Es kracht gerade</h3><p>Pause, runterkommen, wieder zueinanderfinden.</p></button>
   </div>
   ${adaptTip()}
-  <div class="stand">${w}${sz}<div class="box"><div class="lbl">Eure Vereinbarungen</div>${v}</div><div class="box"><div class="lbl">Abzeichen · ${got} von ${bd.length}</div><div class="badges">${bd.map(b=>`<span class="badge ${b[2]?"on":""}" title="${esc(b[1])}">${esc(b[0])}</span>`).join("")}</div></div></div>
+  <div class="stand">${tagBox()}${w}${sz}<div class="box"><div class="lbl">Eure Vereinbarungen</div>${v}</div><div class="box"><div class="lbl">Abzeichen · ${got} von ${bd.length}</div><div class="badges">${bd.map(b=>`<span class="badge ${b[2]?"on":""}" title="${esc(b[1])}">${esc(b[0])}</span>`).join("")}</div></div></div>
   <details class="all"><summary>Alle Spielweisen</summary><div class="tiles" style="margin-top:14px">${all.map(tile).join("")}</div></details>`;
   ["A","B"].forEach(p=>$("#n"+p).oninput=e=>{S.names[p]=e.target.value.slice(0,30);save()});
 };
+function tagBox(){if(!S.pair)return `<div class="box"><div class="lbl">Frage des Tages</div><p class="small mut">Eine Frage pro Tag für euch beide, beantwortet auf zwei Handys, aufgedeckt erst gemeinsam.</p><div class="row" style="margin-top:10px"><button class="btn s l" onclick="go('tag')">Einrichten</button></div></div>`;const d=today(),day=(S.pair.days||{})[d]||{};const st=day.mine==null?"Du hast heute noch nicht geantwortet.":day.theirs==null?"Du hast geantwortet. Die andere Antwort fehlt noch.":"Beide haben geantwortet.";return `<div class="box"><div class="lbl">Frage des Tages</div><p style="font-family:Fraunces;font-size:18px;line-height:1.3">${esc(dayQ(d))}</p><p class="small mut" style="margin-top:6px">${st}</p><div class="row" style="margin-top:10px"><button class="btn s c" onclick="go('tag')">Öffnen</button></div></div>`}
 function adaptTip(){
   const c=(S.checks||[]);if(!c.length)return `<div class="tip"><p><b>Tipp:</b> Macht einmal den Beziehungscheck. Danach schlägt euch die Startseite passende Spielweisen vor.</p><button class="btn s l" onclick="go('check')">Zum Check</button></div>`;
   const L=c[c.length-1];const avg=D.check.map((_,i)=>(L.A[i]+L.B[i])/2);let lo=0;avg.forEach((x,i)=>{if(x<avg[lo])lo=i});
@@ -181,7 +186,7 @@ function badges(){const st=S.stats||{};return [
  ["Dranbleiber","Drei Saisonwochen geschafft",!!(S.saison&&Object.keys(S.saison.done||{}).length>=3)],
  ["Ehrlicher Blick","Zwei Beziehungschecks gemacht",(S.checks||[]).length>=2],
  ["Wochenheld","Eine Wochenkarte erledigt",(st.woche||0)>0],
- ["Fünf Minuten","Fünf Fünf-Minuten-Abende",(st.fuenf||0)>=5],["Pause geschafft","Den Notfallmodus bis zum Ende genutzt",(st.notfall||0)>0]]}
+ ["Fünf Minuten","Fünf Fünf-Minuten-Abende",(st.fuenf||0)>=5],["Pause geschafft","Den Notfallmodus bis zum Ende genutzt",(st.notfall||0)>0],["Täglich verbunden","Sieben Fragen des Tages gemeinsam beantwortet",!!(S.pair&&Object.values(S.pair.days||{}).filter(v=>v.mine!=null&&v.theirs!=null).length>=7)]]}
 function showVereinb(){modal(`<h2>Eure Vereinbarungen</h2>${S.vereinbarungen.map((x,i)=>`<div class="pack"><div class="n"><b>${esc(x.date)}</b>${esc(x.txt)}</div><button class="btn s l" onclick="S.vereinbarungen.splice(${i},1);save();showVereinb()">Löschen</button></div>`).join("")||"<p>Noch keine.</p>"}<div class="row" style="margin-top:14px"><button class="btn" onclick="closeModal();go('home')">Schließen</button></div>`)}
 function pickWoche(){
   const a=draw("woche"),b=draw("woche");const two=[a,b].filter((x,i,arr)=>x&&arr.findIndex(y=>y&&y.name===x.name)===i);
@@ -549,9 +554,10 @@ function renderCheck(){
   app().innerHTML=`<div style="max-width:760px;margin:0 auto"><p class="mut small" style="margin-bottom:12px">Jeder schiebt seine Regler für sich, am besten ohne beim Gegenüber zu schauen. 0 heißt gar nicht, 6 heißt sehr. Die Fragen sind an kurze Zufriedenheitsfragebögen aus der Paarforschung angelehnt. Sie sind kein Test und keine Diagnose. Sie machen eine Entwicklung sichtbar.</p><div class="vote" style="align-items:start">${form}</div><div class="row"><button class="btn c" onclick="saveCheck()">Check speichern</button></div>${hist.length?`<h3 style="margin:22px 0 8px">Euer Verlauf</h3>${chart}`:""}<p class="small mut" style="margin-top:14px">Bleiben die Werte über längere Zeit niedrig, ist eine Paarberatung eine gute Idee. Auch das ist Beziehungspflege.</p></div>`;
 }
 function saveCheck(){S.checks=S.checks||[];S.checks.push({date:new Date().toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}),A:window._cv.A.slice(),B:window._cv.B.slice()});save();renderCheck();window.scrollTo(0,document.body.scrollHeight)}
+__NET__
 // ================= ANLEITUNG =================
 VIEWS.anleitung=()=>{setTitle("Anleitung");app().innerHTML=`<div class="box prose" style="max-width:760px;margin:0 auto">${D.anleitung}</div>`};
-function route(){const h=location.hash.replace("#","");const m=h.match(/^kapitel-(\d+)$/);if(m)go("kapitel",+m[1]);else if(h==="kapitel")go("kapitel");else if(h&&VIEWS[h]&&h!=="home")go(h);else go("home")}
+function route(){const h=location.hash.replace("#","");const kv=h.match(/^(join|seminar|pair|tag)=(.+)$/);if(kv){const[,k,v]=kv;if(k==="join"){go("zwei");Z.stage="code";Z.code=v.toUpperCase();renderZwei()}else if(k==="seminar"){go("seminar");semJoin(v)}else if(k==="pair")pairReceive(v);else tagReceive(v);return}const m=h.match(/^kapitel-(\d+)$/);if(m)go("kapitel",+m[1]);else if(h==="kapitel")go("kapitel");else if(h&&VIEWS[h]&&h!=="home")go(h);else go("home")}
 window.addEventListener("hashchange",route);route();
 </script>
 </body>

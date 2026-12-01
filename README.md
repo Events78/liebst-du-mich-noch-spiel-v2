@@ -27,6 +27,14 @@ Eingaben bleiben nur im Browser des jeweiligen Geräts (localStorage). Es werden
 - QR-Codes für das Buch auf der letzten Seite der Druckversion
 - Helles und dunkles Design, neutralere Sprache („das Gegenüber“)
 
+## Verbindungsfunktionen
+
+- **Zu zweit auf zwei Handys:** Ein Gerät lädt per QR-Code oder fünfstelligem Code ein. Runden mit wirklich verdeckten Antworten und gleichzeitigem Aufdecken.
+- **Frage des Tages:** Einmaliger Paarcode, danach jeden Tag dieselbe Frage. Antworten reisen als mit AES-GCM verschlüsselte Links über den eigenen Messenger. Kein Server nötig. Tägliche Erinnerung als Kalenderdatei.
+- **Seminarmodus:** Leitung am Beamer, Teilnehmende mit dem Handy. Anonyme Abstimmungen, Skalen mit Balkendiagramm, offene Fragen als Pinnwand mit Ausblenden-Funktion.
+
+Zwei-Handy- und Seminarmodus nutzen WebRTC über die Bibliothek [PeerJS](https://peerjs.com) (MIT-Lizenz, in `quellcode/lib/` eingebunden). Den Verbindungsaufbau vermittelt der öffentliche PeerJS-Dienst, die Inhalte laufen verschlüsselt direkt zwischen den Geräten. Für Tests oder einen eigenen Vermittlungsserver lässt sich mit `?peer=host:port` ein anderer PeerJS-Server angeben. QR-Codes erzeugt [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT-Lizenz).
+
 Die QR-Codes zeigen auf `https://events78.github.io/liebst-du-mich-noch-spiel-v2/`. Ändert sich die Adresse, `BASE` in `quellcode/build.py` anpassen und neu erzeugen.
 
 ## Online stellen mit GitHub Pages

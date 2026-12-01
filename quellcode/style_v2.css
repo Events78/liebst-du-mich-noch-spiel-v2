@@ -150,5 +150,24 @@ input[type=range]{flex:1;accent-color:var(--coral);padding:0;border:0;box-shadow
 .reps{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;text-align:left;margin-top:14px}
 .reps button{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-weight:600;font-size:15px;text-align:left}
 .reps button:hover{border-color:var(--coral)}
+/* Seminar und Verbindung */
+.lead{max-width:1100px;margin:0 auto}
+.joinbox{display:flex;gap:20px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:16px 20px;margin-bottom:16px}
+.joinbox .qr{width:150px;flex:none}.joinbox .qr svg{width:100%;height:auto;display:block;border-radius:10px;background:#fff}
+.proj-code{font-family:Fraunces;font-size:48px;letter-spacing:.18em;line-height:1}
+.proj{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:28px;box-shadow:var(--shadow)}
+.proj h2{font-size:38px}.proj-q{font-family:Fraunces;font-style:italic;font-size:40px;line-height:1.25;margin:8px 0 14px}
+.proj-t{font-size:22px;line-height:1.5;margin:6px 0 12px}.proj-h{font-size:24px;font-weight:700;margin:10px 0 16px}.proj-s{color:var(--mut);font-size:16px;margin-top:10px}
+.bars{display:flex;gap:12px;align-items:flex-end;height:220px;padding:10px 0}
+.bc{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.bc .bv{width:100%;background:var(--grad);border-radius:10px 10px 4px 4px;min-height:4px;transition:height .4s}
+.bc span{font-weight:800}.bc b{font-size:13px;color:var(--mut)}
+.hbars{display:flex;flex-direction:column;gap:10px}
+.hb{display:grid;grid-template-columns:minmax(140px,280px) 1fr 40px;gap:12px;align-items:center;font-size:18px;font-weight:700}
+.hb div{background:var(--chip);border-radius:999px;height:22px;overflow:hidden}.hb i{display:block;height:100%;background:var(--grad);border-radius:999px;transition:width .4s}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.note{position:relative;background:#fff4d6;color:#3d3214;border-radius:16px;padding:16px 30px 16px 16px;font-size:18px;line-height:1.35;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.note button{position:absolute;top:6px;right:10px;font-size:18px;color:#8a6a10}
+@media(max-width:700px){.joinbox{flex-direction:column;text-align:center}.proj-q{font-size:26px}.proj h2{font-size:28px}.hb{grid-template-columns:110px 1fr 30px;font-size:14px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media print{.top,.noprint{display:none!important}body{background:#fff}}
